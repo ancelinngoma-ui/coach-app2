@@ -40,8 +40,8 @@ android {
         applicationId = "fr.perso.coach"
         minSdk = 29
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = 3
+        versionName = "0.3"
     }
  
     signingConfigs {
@@ -106,7 +106,8 @@ data class Profil(
     val natation: Boolean,
     val musculation: Boolean,
     val joursParSemaine: Int,
-    val minutesParSeance: Int
+    val minutesParSeance: Int,
+    val morphologie: Int = 1
 )
  
 data class Objectifs(
@@ -116,7 +117,8 @@ data class Objectifs(
     val proteines: Int,
     val glucides: Int,
     val lipides: Int,
-    val gainHebdoKg: Double
+    val gainHebdoKg: Double,
+    val ajustementMorpho: Int
 )
  
 val NIVEAUX_ACTIVITE = listOf(
@@ -131,6 +133,12 @@ val SURPLUS = listOf(
     "Soutenu : +500 kcal par jour" to 500
 )
  
+val MORPHOLOGIES = listOf(
+    "Je prends du poids facilement (plutôt mésomorphe ou endomorphe)" to -100,
+    "Ma prise de poids est normale" to 0,
+    "J'ai beaucoup de mal à prendre du poids (plutôt ectomorphe)" to 200
+)
+ 
 fun virgule(valeur: Double): String =
     String.format(Locale.FRANCE, "%.1f", valeur)
  
@@ -139,7 +147,8 @@ fun calculerObjectifs(p: Profil): Objectifs {
     val metabolismeBase = if (p.sexe == "H") base + 5.0 else base - 161.0
     val depense = metabolismeBase * NIVEAUX_ACTIVITE[p.niveauActivite].second
     val surplus = SURPLUS[p.surplusIndex].second
-    val cible = depense + surplus
+    val ajustement = MORPHOLOGIES[p.morphologie].second
+    val cible = depense + surplus + ajustement
     val proteines = 1.8 * p.poidsKg
     val lipides = 0.30 * cible / 9.0
     val glucides = (cible - proteines * 4.0 - lipides * 9.0) / 4.0
@@ -150,7 +159,8 @@ fun calculerObjectifs(p: Profil): Objectifs {
         proteines = proteines.roundToInt(),
         glucides = glucides.roundToInt(),
         lipides = lipides.roundToInt(),
-        gainHebdoKg = surplus * 7.0 / 7700.0
+        gainHebdoKg = (surplus + ajustement) * 7.0 / 7700.0,
+        ajustementMorpho = ajustement
     )
 }
  
@@ -169,6 +179,7 @@ fun sauvegarderProfil(context: Context, p: Profil) {
         .putBoolean("musculation", p.musculation)
         .putInt("jours", p.joursParSemaine)
         .putInt("duree", p.minutesParSeance)
+        .putInt("morpho", p.morphologie)
         .apply()
 }
  
@@ -185,7 +196,8 @@ fun chargerProfil(context: Context): Profil? {
         natation = sp.getBoolean("natation", true),
         musculation = sp.getBoolean("musculation", true),
         joursParSemaine = sp.getInt("jours", 3),
-        minutesParSeance = sp.getInt("duree", 45)
+        minutesParSeance = sp.getInt("duree", 45),
+        morphologie = sp.getInt("morpho", 1)
     )
 }
 === FICHIER : app/src/main/java/fr/perso/coach/EcranQuestionnaire.kt ===
@@ -256,6 +268,7 @@ fun EcranQuestionnaire(
     var poids by rememberSaveable { mutableStateOf("") }
     var activite by rememberSaveable { mutableStateOf(0) }
     var rythme by rememberSaveable { mutableStateOf(0) }
+    var morpho by rememberSaveable { mutableStateOf(1) }
     var natation by rememberSaveable { mutableStateOf(true) }
     var musculation by rememberSaveable { mutableStateOf(true) }
     var jours by rememberSaveable { mutableStateOf(1) }
@@ -314,6 +327,17 @@ fun EcranQuestionnaire(
             SURPLUS.map { it.first },
             rythme
         ) { rythme = it }
+ 
+        ChoixUnique(
+            "Ta morphologie",
+            MORPHOLOGIES.map { it.first },
+            morpho
+        ) { morpho = it }
+        Text(
+            "Choisis la description qui te ressemble le plus : elle ajuste légèrement ton apport calorique de départ.",
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(top = 4.dp)
+        )
  
         Text(
             "Sports que tu veux pratiquer",
@@ -392,7 +416,8 @@ fun EcranQuestionnaire(
                             natation = natation,
                             musculation = musculation,
                             joursParSemaine = CHOIX_JOURS[jours],
-                            minutesParSeance = CHOIX_DUREE[duree]
+                            minutesParSeance = CHOIX_DUREE[duree],
+                            morphologie = morpho
                         )
                     )
                 }
@@ -468,6 +493,7 @@ fun EcranAccueil(profil: Profil, onRefaire: () -> Unit) {
     val o = calculerObjectifs(profil)
     val surplus = SURPLUS[profil.surplusIndex].second
     val coefficient = NIVEAUX_ACTIVITE[profil.niveauActivite].second
+    val signe = if (o.ajustementMorpho > 0) "+" else ""
  
     Column(
         modifier = Modifier
@@ -522,6 +548,19 @@ fun EcranAccueil(profil: Profil, onRefaire: () -> Unit) {
                 "Le suivi du poids servira à ajuster.",
             modifier = Modifier.padding(top = 8.dp)
         )
+        if (o.ajustementMorpho != 0) {
+            Text(
+                "Ajustement lié à ta morphologie : $signe${o.ajustementMorpho} kcal. " +
+                    "Les morphotypes (ectomorphe, mésomorphe, endomorphe) ne forment pas " +
+                    "une classification scientifique validée, mais les écarts de dépense " +
+                    "énergétique entre personnes sont réels : dans une étude de " +
+                    "suralimentation, la prise de graisse variait fortement d'un individu " +
+                    "à l'autre, en lien avec l'activité spontanée hors sport " +
+                    "(Levine et coll., Science, 1999). Cet ajustement est un point de départ " +
+                    "pratique, à corriger avec le suivi du poids.",
+                modifier = Modifier.padding(top = 8.dp)
+            )
+        }
         Text(
             "Protéines : 1,8 g par kg de poids, dans la fourchette de 1,4 à 2,0 g/kg " +
                 "de la position de la Société internationale de nutrition sportive " +
@@ -542,27 +581,6 @@ fun EcranAccueil(profil: Profil, onRefaire: () -> Unit) {
         ) {
             Text("Refaire le questionnaire")
         }
-    }
-}
- 
-@Composable
-fun EcranSport(profil: Profil) {
-    val sports = listOfNotNull(
-        if (profil.natation) "natation" else null,
-        if (profil.musculation) "musculation à domicile" else null
-    ).joinToString(" et ")
- 
-    Column(modifier = Modifier.fillMaxSize().padding(20.dp)) {
-        Text("Ton sport", style = MaterialTheme.typography.headlineMedium)
-        Text(
-            "Tu as choisi : $sports, ${profil.joursParSemaine} séances par semaine " +
-                "de ${profil.minutesParSeance} minutes.",
-            modifier = Modifier.padding(top = 12.dp)
-        )
-        Text(
-            "Le programme détaillé, le calendrier et les rappels arrivent à la prochaine étape.",
-            modifier = Modifier.padding(top = 12.dp)
-        )
     }
 }
  
@@ -640,6 +658,261 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+}
+=== FICHIER : app/src/main/java/fr/perso/coach/Programme.kt ===
+package fr.perso.coach
+ 
+import android.content.Context
+ 
+data class Seance(
+    val titre: String,
+    val type: Char,
+    val lignes: List<String>
+)
+ 
+val JOURS_SEMAINE = listOf(
+    "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"
+)
+ 
+private val EXERCICES_A = listOf(
+    "Squats : 3 séries de 10 à 20 répétitions",
+    "Pompes (sur les genoux si besoin) : 3 séries de 6 à 15 répétitions",
+    "Fentes arrière : 3 séries de 8 à 12 répétitions par jambe",
+    "Rowing inversé sous une table très solide, ou superman au sol : 3 séries de 6 à 12 répétitions",
+    "Pont fessier : 3 séries de 12 à 20 répétitions",
+    "Gainage planche : 3 séries de 30 à 60 secondes",
+    "Dips sur une chaise stable : 3 séries de 8 à 15 répétitions",
+    "Montées sur pointes de pieds : 3 séries de 15 à 25 répétitions"
+)
+ 
+private val EXERCICES_B = listOf(
+    "Squat bulgare (pied arrière sur une chaise) : 3 séries de 8 à 12 répétitions par jambe",
+    "Pompes pieds surélevés : 3 séries de 6 à 12 répétitions",
+    "Pont fessier à une jambe : 3 séries de 8 à 12 répétitions par jambe",
+    "Rowing inversé sous une table très solide, ou superman au sol : 3 séries de 6 à 12 répétitions",
+    "Chaise contre un mur : 3 séries de 30 à 60 secondes",
+    "Gainage latéral : 3 séries de 20 à 40 secondes par côté",
+    "Dips sur une chaise stable : 3 séries de 8 à 15 répétitions",
+    "Montées sur pointes à une jambe : 3 séries de 10 à 20 répétitions par jambe"
+)
+ 
+private fun seanceMusculation(variantA: Boolean, minutes: Int): Seance {
+    val nombre = when (minutes) {
+        30 -> 4
+        45 -> 6
+        60 -> 7
+        else -> 8
+    }
+    val lettre = if (variantA) "A" else "B"
+    val liste = (if (variantA) EXERCICES_A else EXERCICES_B).take(nombre)
+    val lignes = mutableListOf(
+        "Échauffement (5 minutes) : rotations des épaules et des hanches, quelques squats sans effort."
+    )
+    liste.forEachIndexed { index, exercice ->
+        lignes.add("${index + 1}. $exercice")
+    }
+    lignes.add("Repos entre les séries : 1 min 30 à 2 min. Termine chaque série en gardant 1 ou 2 répétitions en réserve.")
+    lignes.add("Progression : quand tu atteins le haut de la fourchette sur toutes les séries, passe à une variante plus difficile (descente plus lente, pause en bas, pieds surélevés).")
+    lignes.add("En cas de douleur autre que la fatigue musculaire, arrête l'exercice.")
+    return Seance("Musculation à domicile $lettre · $minutes min", 'M', lignes)
+}
+ 
+private fun seanceNatation(minutes: Int): Seance {
+    val corps = minutes - 10
+    val lignes = listOf(
+        "Échauffement (5 minutes) : quelques longueurs lentes, en alternant crawl et dos.",
+        "Corps de séance ($corps minutes) : nage à une allure confortable, en gardant la possibilité de parler par phrases courtes. Tu peux alterner les nages et faire une courte pause au bord tous les 4 à 6 longueurs.",
+        "Retour au calme (5 minutes) : longueurs très lentes, puis étirements doux.",
+        "Pense à manger un repas ou une collation riche en glucides et en protéines dans l'heure qui suit : la natation dépense des calories."
+    )
+    return Seance("Natation · $minutes min", 'N', lignes)
+}
+ 
+private fun joursDeSeance(n: Int, deuxSports: Boolean): List<Int> = when (n) {
+    2 -> listOf(1, 4)
+    3 -> listOf(0, 2, 4)
+    4 -> if (deuxSports) listOf(0, 2, 4, 5) else listOf(0, 1, 3, 4)
+    else -> if (deuxSports) listOf(0, 1, 3, 4, 5) else listOf(0, 1, 2, 4, 5)
+}
+ 
+private fun typesDeSeance(n: Int, p: Profil): List<Char> = when {
+    p.natation && p.musculation -> when (n) {
+        2 -> listOf('M', 'N')
+        3 -> listOf('M', 'N', 'M')
+        4 -> listOf('M', 'N', 'M', 'N')
+        else -> listOf('M', 'N', 'M', 'N', 'M')
+    }
+    p.musculation -> List(n) { 'M' }
+    else -> List(n) { 'N' }
+}
+ 
+fun genererProgramme(p: Profil): Map<Int, Seance> {
+    val n = p.joursParSemaine
+    val jours = joursDeSeance(n, p.natation && p.musculation)
+    val types = typesDeSeance(n, p)
+    var compteurMuscu = 0
+    val resultat = mutableMapOf<Int, Seance>()
+    for (i in jours.indices) {
+        if (types[i] == 'M') {
+            resultat[jours[i]] = seanceMusculation(compteurMuscu % 2 == 0, p.minutesParSeance)
+            compteurMuscu++
+        } else {
+            resultat[jours[i]] = seanceNatation(p.minutesParSeance)
+        }
+    }
+    return resultat
+}
+ 
+private const val NOM_PREFS_SUIVI = "suivi"
+ 
+fun chargerSeancesFaites(context: Context): Set<String> {
+    val sp = context.getSharedPreferences(NOM_PREFS_SUIVI, Context.MODE_PRIVATE)
+    return sp.getStringSet("faites", emptySet())?.toSet() ?: emptySet()
+}
+ 
+fun enregistrerSeanceFaite(context: Context, date: String, faite: Boolean) {
+    val sp = context.getSharedPreferences(NOM_PREFS_SUIVI, Context.MODE_PRIVATE)
+    val actuel = (sp.getStringSet("faites", emptySet()) ?: emptySet()).toMutableSet()
+    if (faite) actuel.add(date) else actuel.remove(date)
+    sp.edit().putStringSet("faites", actuel).apply()
+}
+=== FICHIER : app/src/main/java/fr/perso/coach/EcranSport.kt ===
+package fr.perso.coach
+ 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.temporal.TemporalAdjusters
+ 
+@Composable
+fun EcranSport(profil: Profil) {
+    val contexte = LocalContext.current
+    val programme = remember(profil) { genererProgramme(profil) }
+    var faites by remember { mutableStateOf(chargerSeancesFaites(contexte)) }
+    var ouvert by rememberSaveable { mutableStateOf(-1) }
+ 
+    val aujourdhui = LocalDate.now()
+    val lundi = aujourdhui.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+    val prevues = programme.size
+    var validees = 0
+    for (i in 0..6) {
+        if (programme.containsKey(i) && faites.contains(lundi.plusDays(i.toLong()).toString())) {
+            validees++
+        }
+    }
+ 
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(20.dp)
+    ) {
+        Text("Ton programme", style = MaterialTheme.typography.headlineMedium)
+        Text(
+            "Cette semaine : $validees sur $prevues séances validées",
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(top = 8.dp)
+        )
+        if (validees >= prevues && prevues > 0) {
+            Text(
+                "Bravo, toutes les séances de la semaine sont faites !",
+                modifier = Modifier.padding(top = 4.dp)
+            )
+        }
+ 
+        for (i in 0..6) {
+            val date = lundi.plusDays(i.toLong())
+            val seance = programme[i]
+            val cle = date.toString()
+            val fait = faites.contains(cle)
+            val titreJour = if (date == aujourdhui) {
+                JOURS_SEMAINE[i] + " " + date.dayOfMonth + " (aujourd'hui)"
+            } else {
+                JOURS_SEMAINE[i] + " " + date.dayOfMonth
+            }
+ 
+            Card(modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(titreJour, style = MaterialTheme.typography.titleMedium)
+                    if (seance == null) {
+                        Text("Repos", modifier = Modifier.padding(top = 4.dp))
+                    } else {
+                        Text(seance.titre, modifier = Modifier.padding(top = 4.dp))
+                        TextButton(onClick = { ouvert = if (ouvert == i) -1 else i }) {
+                            Text(if (ouvert == i) "Masquer le détail" else "Voir le détail")
+                        }
+                        if (ouvert == i) {
+                            for (ligne in seance.lignes) {
+                                Text(ligne, modifier = Modifier.padding(top = 6.dp))
+                            }
+                        }
+                        val autorise = !date.isAfter(aujourdhui)
+                        if (fait) {
+                            OutlinedButton(
+                                onClick = {
+                                    enregistrerSeanceFaite(contexte, cle, false)
+                                    faites = chargerSeancesFaites(contexte)
+                                },
+                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                            ) {
+                                Text("✓ Séance faite (annuler)")
+                            }
+                        } else {
+                            Button(
+                                onClick = {
+                                    enregistrerSeanceFaite(contexte, cle, true)
+                                    faites = chargerSeancesFaites(contexte)
+                                },
+                                enabled = autorise,
+                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                            ) {
+                                Text(if (autorise) "Marquer comme faite" else "À venir")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+ 
+        Text(
+            "Sources du programme",
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(top = 24.dp)
+        )
+        Text(
+            "Les fourchettes de répétitions et le principe de progression (augmenter " +
+                "la difficulté quand l'exercice devient facile) suivent la position de " +
+                "l'American College of Sports Medicine sur la progression en musculation (2009). " +
+                "Des charges légères, avec des séries proches de l'échec, donnent des gains de " +
+                "muscle comparables à des charges lourdes (Schoenfeld et coll., " +
+                "J Strength Cond Res, 2017). Un volume d'environ 10 séries ou plus par " +
+                "groupe musculaire et par semaine est associé à de meilleurs gains " +
+                "(Schoenfeld et coll., J Sports Sci, 2017). Ce programme est un repère " +
+                "général, à adapter à ton niveau et à tes éventuelles blessures.",
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(top = 8.dp, bottom = 16.dp)
+        )
     }
 }
  
