@@ -89,42 +89,553 @@ dependencies {
     </application>
  
 </manifest>
+=== FICHIER : app/src/main/java/fr/perso/coach/Profil.kt ===
+package fr.perso.coach
+ 
+import android.content.Context
+import java.util.Locale
+import kotlin.math.roundToInt
+ 
+data class Profil(
+    val sexe: String,
+    val age: Int,
+    val tailleCm: Int,
+    val poidsKg: Double,
+    val niveauActivite: Int,
+    val surplusIndex: Int,
+    val natation: Boolean,
+    val musculation: Boolean,
+    val joursParSemaine: Int,
+    val minutesParSeance: Int
+)
+ 
+data class Objectifs(
+    val metabolismeBase: Int,
+    val depenseTotale: Int,
+    val calories: Int,
+    val proteines: Int,
+    val glucides: Int,
+    val lipides: Int,
+    val gainHebdoKg: Double
+)
+ 
+val NIVEAUX_ACTIVITE = listOf(
+    "Sédentaire (travail de bureau, peu de sport)" to 1.2,
+    "Légèrement actif (1 à 3 séances par semaine)" to 1.375,
+    "Modérément actif (3 à 5 séances par semaine)" to 1.55,
+    "Très actif (6 à 7 séances par semaine)" to 1.725
+)
+ 
+val SURPLUS = listOf(
+    "Modéré : +300 kcal par jour" to 300,
+    "Soutenu : +500 kcal par jour" to 500
+)
+ 
+fun virgule(valeur: Double): String =
+    String.format(Locale.FRANCE, "%.1f", valeur)
+ 
+fun calculerObjectifs(p: Profil): Objectifs {
+    val base = 10.0 * p.poidsKg + 6.25 * p.tailleCm - 5.0 * p.age
+    val metabolismeBase = if (p.sexe == "H") base + 5.0 else base - 161.0
+    val depense = metabolismeBase * NIVEAUX_ACTIVITE[p.niveauActivite].second
+    val surplus = SURPLUS[p.surplusIndex].second
+    val cible = depense + surplus
+    val proteines = 1.8 * p.poidsKg
+    val lipides = 0.30 * cible / 9.0
+    val glucides = (cible - proteines * 4.0 - lipides * 9.0) / 4.0
+    return Objectifs(
+        metabolismeBase = metabolismeBase.roundToInt(),
+        depenseTotale = depense.roundToInt(),
+        calories = cible.roundToInt(),
+        proteines = proteines.roundToInt(),
+        glucides = glucides.roundToInt(),
+        lipides = lipides.roundToInt(),
+        gainHebdoKg = surplus * 7.0 / 7700.0
+    )
+}
+ 
+private const val NOM_PREFS = "profil"
+ 
+fun sauvegarderProfil(context: Context, p: Profil) {
+    context.getSharedPreferences(NOM_PREFS, Context.MODE_PRIVATE).edit()
+        .putBoolean("complet", true)
+        .putString("sexe", p.sexe)
+        .putInt("age", p.age)
+        .putInt("taille", p.tailleCm)
+        .putFloat("poids", p.poidsKg.toFloat())
+        .putInt("activite", p.niveauActivite)
+        .putInt("surplus", p.surplusIndex)
+        .putBoolean("natation", p.natation)
+        .putBoolean("musculation", p.musculation)
+        .putInt("jours", p.joursParSemaine)
+        .putInt("duree", p.minutesParSeance)
+        .apply()
+}
+ 
+fun chargerProfil(context: Context): Profil? {
+    val sp = context.getSharedPreferences(NOM_PREFS, Context.MODE_PRIVATE)
+    if (!sp.getBoolean("complet", false)) return null
+    return Profil(
+        sexe = sp.getString("sexe", "H") ?: "H",
+        age = sp.getInt("age", 30),
+        tailleCm = sp.getInt("taille", 175),
+        poidsKg = sp.getFloat("poids", 70f).toDouble(),
+        niveauActivite = sp.getInt("activite", 0),
+        surplusIndex = sp.getInt("surplus", 0),
+        natation = sp.getBoolean("natation", true),
+        musculation = sp.getBoolean("musculation", true),
+        joursParSemaine = sp.getInt("jours", 3),
+        minutesParSeance = sp.getInt("duree", 45)
+    )
+}
+=== FICHIER : app/src/main/java/fr/perso/coach/EcranQuestionnaire.kt ===
+package fr.perso.coach
+ 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+ 
+val CHOIX_JOURS = listOf(2, 3, 4, 5)
+val CHOIX_DUREE = listOf(30, 45, 60, 90)
+ 
+@Composable
+fun ChoixUnique(
+    titre: String,
+    options: List<String>,
+    selection: Int,
+    onSelect: (Int) -> Unit
+) {
+    Text(
+        titre,
+        style = MaterialTheme.typography.titleMedium,
+        modifier = Modifier.padding(top = 20.dp, bottom = 4.dp)
+    )
+    options.forEachIndexed { index, texte ->
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onSelect(index) }
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            RadioButton(selected = index == selection, onClick = null)
+            Text(texte, modifier = Modifier.padding(start = 12.dp))
+        }
+    }
+}
+ 
+@Composable
+fun EcranQuestionnaire(
+    onTermine: (Profil) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var sexe by rememberSaveable { mutableStateOf(0) }
+    var age by rememberSaveable { mutableStateOf("") }
+    var taille by rememberSaveable { mutableStateOf("") }
+    var poids by rememberSaveable { mutableStateOf("") }
+    var activite by rememberSaveable { mutableStateOf(0) }
+    var rythme by rememberSaveable { mutableStateOf(0) }
+    var natation by rememberSaveable { mutableStateOf(true) }
+    var musculation by rememberSaveable { mutableStateOf(true) }
+    var jours by rememberSaveable { mutableStateOf(1) }
+    var duree by rememberSaveable { mutableStateOf(1) }
+    var erreur by rememberSaveable { mutableStateOf("") }
+ 
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 16.dp)
+    ) {
+        Text("Faisons connaissance", style = MaterialTheme.typography.headlineMedium)
+        Text(
+            "Ces informations servent uniquement à calculer tes objectifs. Elles restent sur ton téléphone.",
+            modifier = Modifier.padding(top = 8.dp)
+        )
+ 
+        ChoixUnique("Sexe", listOf("Homme", "Femme"), sexe) { sexe = it }
+ 
+        OutlinedTextField(
+            value = age,
+            onValueChange = { age = it.filter { c -> c.isDigit() }.take(3) },
+            label = { Text("Âge (ans)") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().padding(top = 20.dp)
+        )
+        OutlinedTextField(
+            value = taille,
+            onValueChange = { taille = it.filter { c -> c.isDigit() }.take(3) },
+            label = { Text("Taille (cm)") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
+        )
+        OutlinedTextField(
+            value = poids,
+            onValueChange = {
+                poids = it.filter { c -> c.isDigit() || c == ',' || c == '.' }.take(6)
+            },
+            label = { Text("Poids actuel (kg)") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
+        )
+ 
+        ChoixUnique(
+            "Niveau d'activité actuel",
+            NIVEAUX_ACTIVITE.map { it.first },
+            activite
+        ) { activite = it }
+ 
+        ChoixUnique(
+            "Rythme de prise de poids souhaité",
+            SURPLUS.map { it.first },
+            rythme
+        ) { rythme = it }
+ 
+        Text(
+            "Sports que tu veux pratiquer",
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(top = 20.dp, bottom = 4.dp)
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { natation = !natation }
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Checkbox(checked = natation, onCheckedChange = null)
+            Text("Natation", modifier = Modifier.padding(start = 12.dp))
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { musculation = !musculation }
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Checkbox(checked = musculation, onCheckedChange = null)
+            Text(
+                "Musculation à domicile, sans matériel",
+                modifier = Modifier.padding(start = 12.dp)
+            )
+        }
+ 
+        ChoixUnique(
+            "Séances par semaine",
+            CHOIX_JOURS.map { "$it séances" },
+            jours
+        ) { jours = it }
+ 
+        ChoixUnique(
+            "Durée d'une séance",
+            CHOIX_DUREE.map { "$it minutes" },
+            duree
+        ) { duree = it }
+ 
+        if (erreur.isNotEmpty()) {
+            Text(
+                erreur,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(top = 16.dp)
+            )
+        }
+ 
+        Button(
+            onClick = {
+                val ageV = age.toIntOrNull()
+                val tailleV = taille.toIntOrNull()
+                val poidsV = poids.replace(',', '.').toDoubleOrNull()
+                erreur = when {
+                    ageV == null || ageV < 18 || ageV > 80 ->
+                        "Indique un âge entre 18 et 80 ans."
+                    tailleV == null || tailleV < 140 || tailleV > 220 ->
+                        "Indique une taille entre 140 et 220 cm."
+                    poidsV == null || poidsV < 35.0 || poidsV > 200.0 ->
+                        "Indique un poids entre 35 et 200 kg."
+                    !natation && !musculation ->
+                        "Choisis au moins un sport."
+                    else -> ""
+                }
+                if (erreur.isEmpty() && ageV != null && tailleV != null && poidsV != null) {
+                    onTermine(
+                        Profil(
+                            sexe = if (sexe == 0) "H" else "F",
+                            age = ageV,
+                            tailleCm = tailleV,
+                            poidsKg = poidsV,
+                            niveauActivite = activite,
+                            surplusIndex = rythme,
+                            natation = natation,
+                            musculation = musculation,
+                            joursParSemaine = CHOIX_JOURS[jours],
+                            minutesParSeance = CHOIX_DUREE[duree]
+                        )
+                    )
+                }
+            },
+            modifier = Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 24.dp)
+        ) {
+            Text("Calculer mes objectifs")
+        }
+    }
+}
+=== FICHIER : app/src/main/java/fr/perso/coach/EcranPrincipal.kt ===
+package fr.perso.coach
+ 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+ 
+@Composable
+fun EcranPrincipal(
+    profil: Profil,
+    onRefaire: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var onglet by rememberSaveable { mutableStateOf(0) }
+    val onglets = listOf(
+        "🏠" to "Accueil",
+        "🏊" to "Sport",
+        "🍽" to "Repas",
+        "⚖" to "Poids"
+    )
+ 
+    Column(modifier = modifier.fillMaxSize()) {
+        Box(modifier = Modifier.weight(1f)) {
+            when (onglet) {
+                0 -> EcranAccueil(profil, onRefaire)
+                1 -> EcranSport(profil)
+                2 -> EcranRepas()
+                else -> EcranPoids(profil)
+            }
+        }
+        NavigationBar {
+            onglets.forEachIndexed { index, paire ->
+                NavigationBarItem(
+                    selected = onglet == index,
+                    onClick = { onglet = index },
+                    icon = { Text(paire.first) },
+                    label = { Text(paire.second) }
+                )
+            }
+        }
+    }
+}
+ 
+@Composable
+fun EcranAccueil(profil: Profil, onRefaire: () -> Unit) {
+    val o = calculerObjectifs(profil)
+    val surplus = SURPLUS[profil.surplusIndex].second
+    val coefficient = NIVEAUX_ACTIVITE[profil.niveauActivite].second
+ 
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(20.dp)
+    ) {
+        Text("Tes objectifs du jour", style = MaterialTheme.typography.headlineMedium)
+ 
+        Card(modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text("${o.calories} kcal", style = MaterialTheme.typography.displaySmall)
+                Text("par jour pour prendre du poids progressivement")
+                Text(
+                    "Protéines : ${o.proteines} g",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(top = 16.dp)
+                )
+                Text(
+                    "Glucides : ${o.glucides} g",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+                Text(
+                    "Lipides : ${o.lipides} g",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+                Text(
+                    "Gain visé : environ ${virgule(o.gainHebdoKg)} kg par semaine",
+                    modifier = Modifier.padding(top = 16.dp)
+                )
+            }
+        }
+ 
+        Text(
+            "Comment c'est calculé",
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(top = 24.dp)
+        )
+        Text(
+            "Dépense de repos : ${o.metabolismeBase} kcal, avec l'équation de Mifflin-St Jeor " +
+                "(Mifflin et coll., Am J Clin Nutr, 1990). Multipliée par ton niveau d'activité " +
+                "(x $coefficient), elle donne une dépense totale d'environ ${o.depenseTotale} kcal.",
+            modifier = Modifier.padding(top = 8.dp)
+        )
+        Text(
+            "Surplus de +$surplus kcal : les repères habituels pour une prise de poids " +
+                "avec musculation vont de 300 à 500 kcal par jour. Les preuves scientifiques " +
+                "sont limitées et les résultats varient beaucoup d'une personne à l'autre " +
+                "(synthèse de Larson-Meyer et Krason, Current Nutrition Reports, 2022). " +
+                "Le suivi du poids servira à ajuster.",
+            modifier = Modifier.padding(top = 8.dp)
+        )
+        Text(
+            "Protéines : 1,8 g par kg de poids, dans la fourchette de 1,4 à 2,0 g/kg " +
+                "de la position de la Société internationale de nutrition sportive " +
+                "(Jäger et coll., 2017). Lipides : environ 30 % des calories. " +
+                "Glucides : le reste des calories.",
+            modifier = Modifier.padding(top = 8.dp)
+        )
+        Text(
+            "Ces valeurs sont des repères généraux. Elles ne remplacent pas l'avis " +
+                "d'un médecin ou d'un diététicien.",
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(top = 12.dp)
+        )
+ 
+        Button(
+            onClick = onRefaire,
+            modifier = Modifier.fillMaxWidth().padding(top = 24.dp)
+        ) {
+            Text("Refaire le questionnaire")
+        }
+    }
+}
+ 
+@Composable
+fun EcranSport(profil: Profil) {
+    val sports = listOfNotNull(
+        if (profil.natation) "natation" else null,
+        if (profil.musculation) "musculation à domicile" else null
+    ).joinToString(" et ")
+ 
+    Column(modifier = Modifier.fillMaxSize().padding(20.dp)) {
+        Text("Ton sport", style = MaterialTheme.typography.headlineMedium)
+        Text(
+            "Tu as choisi : $sports, ${profil.joursParSemaine} séances par semaine " +
+                "de ${profil.minutesParSeance} minutes.",
+            modifier = Modifier.padding(top = 12.dp)
+        )
+        Text(
+            "Le programme détaillé, le calendrier et les rappels arrivent à la prochaine étape.",
+            modifier = Modifier.padding(top = 12.dp)
+        )
+    }
+}
+ 
+@Composable
+fun EcranRepas() {
+    Column(modifier = Modifier.fillMaxSize().padding(20.dp)) {
+        Text("Tes repas", style = MaterialTheme.typography.headlineMedium)
+        Text(
+            "Le journal alimentaire et la recherche d'aliments arrivent bientôt.",
+            modifier = Modifier.padding(top = 12.dp)
+        )
+    }
+}
+ 
+@Composable
+fun EcranPoids(profil: Profil) {
+    Column(modifier = Modifier.fillMaxSize().padding(20.dp)) {
+        Text("Ton poids", style = MaterialTheme.typography.headlineMedium)
+        Text(
+            "Poids de départ : ${virgule(profil.poidsKg)} kg",
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(top = 12.dp)
+        )
+        Text(
+            "Le suivi de tes pesées et la courbe d'évolution arrivent bientôt.",
+            modifier = Modifier.padding(top = 12.dp)
+        )
+    }
+}
 === FICHIER : app/src/main/java/fr/perso/coach/MainActivity.kt ===
 package fr.perso.coach
  
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
  
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
             MaterialTheme {
-                Column(
-                    modifier = Modifier.fillMaxSize().padding(24.dp),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background
                 ) {
-                    var compteur by remember { mutableIntStateOf(0) }
-                    Text("Coach : application de test", style = MaterialTheme.typography.headlineSmall)
-                    Text("Si tu vois cet écran, la compilation fonctionne.", modifier = Modifier.padding(top = 12.dp))
-                    Button(onClick = { compteur++ }, modifier = Modifier.padding(top = 24.dp)) {
-                        Text("Appuyé $compteur fois")
+                    val contexte = LocalContext.current
+                    var profil by remember { mutableStateOf(chargerProfil(contexte)) }
+                    val courant = profil
+                    if (courant == null) {
+                        EcranQuestionnaire(
+                            onTermine = { nouveau ->
+                                sauvegarderProfil(contexte, nouveau)
+                                profil = nouveau
+                            },
+                            modifier = Modifier.statusBarsPadding().navigationBarsPadding()
+                        )
+                    } else {
+                        EcranPrincipal(
+                            profil = courant,
+                            onRefaire = { profil = null },
+                            modifier = Modifier.statusBarsPadding()
+                        )
                     }
                 }
             }
