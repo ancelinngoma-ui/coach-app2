@@ -1,0 +1,101 @@
+name: Compiler Coach
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Générer le projet à partir de projet.txt
+        run: |
+          python3 - <<'PY'
+          import os, re
+          texte = open("projet.txt", encoding="utf-8").read()
+          morceaux = re.split(r"^=== FICHIER : (.+?) ===\n", texte, flags=re.M)
+          for i in range(1, len(morceaux), 2):
+              chemin = morceaux[i].strip()
+              dossier = os.path.dirname(chemin)
+              if dossier:
+                  os.makedirs(dossier, exist_ok=True)
+              with open(chemin, "w", encoding="utf-8") as f:
+                  f.write(morceaux[i + 1])
+              print("Fichier créé :", chemin)
+          PY
+
+      - name: Clé de signature fixe
+        run: |
+          base64 -d > debug.keystore <<'KEY'
+          MIIKZgIBAzCCChAGCSqGSIb3DQEHAaCCCgEEggn9MIIJ+TCCBcAGCSqGSIb3DQEHAaCCBbEEggWt
+          MIIFqTCCBaUGCyqGSIb3DQEMCgECoIIFQDCCBTwwZgYJKoZIhvcNAQUNMFkwOAYJKoZIhvcNAQUM
+          MCsEFKLiLrOgldEajvC5IGW/9w3ET1nhAgInEAIBIDAMBggqhkiG9w0CCQUAMB0GCWCGSAFlAwQB
+          KgQQx6kNTyn9srOYUQ8yEo06LASCBNAqD2ISQUNLluhlGEF7SgLcQajEzvUQQoJfgisUoYOpTt0+
+          Cwr5m704omoEUbtxEH+3+Y1ojvBt10nRKNCF0R0XIDSdgCH4RBwTqNVmo+i4xXebjH0NuEXTRWQM
+          qBm0Nqwor7uwnEmrWdTRYiOKKyYn4itxnI5DTD2CQ3MYri3/onreujRT4WnTdmszVxrUDf9m0KvE
+          G0YQkVH+7k9JvOCHgoGE1osOO9HYsTvLPpaBgitCIFbA7zhT9jP+aq3oGqRAYA7W74iKU0pI83dB
+          gOFXPnkVW2XNJVM9zbmw/KZoriheIl4FWMLap8v4JMnY817jevlm6ba1x0V3INCkwo8wEq7kYTE6
+          BNt6cGxlkbfwLVaovAjJb7AfvUyDy8HOWxD2x/32xHgJ6PEIEa774H+d5YTxgdk7CoW3Ecv933Pd
+          nZIyhPO7wtpV2fl/gc6Qqthx79RAO+Q9IvOQDajkTZTkN0uEpC8hHJYUNIMPOT/qgbjLt7qCNJrI
+          v/AfRxZrYH3ttY0anD7l6XtUSOKETYLcuCYv8dhALMV0BJMwZT+uia/GuK5Px2JNNiob4EeaLTxJ
+          dFJso9n+O/nexGEQ9i8OjGwu6ujeq7FhqGm/LEXiFV54yJAlLqGbekjmFBrLsjfFZa561l4iqO50
+          x/Rns7+MmIg0ohl/pjRoqZ+bGe/tplxlZudz1RD6kf1ap6zQJFKuGNY52bBhVm4JYsNrmYtCHvCl
+          xCyha2L1gPofrKsgQgObQ0aDyM/gjLwH4Mpw+yZg12Sij4lDFXZMBpKhmow2cIUZIWd/v2/h3WXu
+          V8vymILZ5Unm4j+VkfcEMYsiu4T3fHf8YE6mlfXum7ou5Kb0K5dOyCq7708bZvw+jgFHBQMCXBbs
+          iRBgJquy95wZiZcQIYalR9q09ACBINxKaVhJt57AqKkvRiDbn+Dr0PUy1rYeg9bgGSZFWlWXLPsV
+          NYLl4lV2cAgsj9HvUmBFy+qldUJsKD5Y9Nrv2eqoJ9cxIyUuIX9KmoRBbybd7PwDxrJwt7w6eU77
+          /8imIA5mhsGgHI/SxDCWsm3rK72DxHT4+0wmRw9dcopP31R1h1nVj7oaiyEp+84MSqItiniuOrQf
+          QuxXdALHoI3ATN/H2dpqfL4NAc4ryRWUuFiKh1yoSZzvyFqVbbWs9j7aOVb5CQRVFzSq478KkgUe
+          4knkZG5xpHsqeecGQN+AJOgGSVuGd9E5KxPbAPe5kJ6UVbuNQNNms0flaBWu6FZbxkee/3knC7Th
+          irT+YwGMMGBCFXPu9kToF/FpklUnn6JFMtnjlSSuKk/tZW89NvuOiY58j9vWNmJkCBbPo2AgBYy/
+          NRDiyrQ8tQwqwVhZPE8wW7Ic5SFJuDpRyD+zkT2XUpIcthL+5zOOunB9Qy/y4+yqYIafrIZgNmEB
+          j4RJkvBYU/1fibAwAo66fY4Qw0PVNs2NHH0aa4bh62Dkx3YsQV1XGSSK4NbKtDwoY90ciXyzMY5N
+          D8lWeGBhshYIaWk6DyobJVZLki/Pzo1Lo8K6tJF0JiwHUmGj63xRM6bVH+OXfpeSjFhHad/vohmw
+          24F7kUHw7+MO/TUF2wPVSbZHfo6Y4eVhc2HO3M4uYbgZ5cfinjrcg02O5yl1ivwl362sGtMJnC1P
+          XTFSMC0GCSqGSIb3DQEJFDEgHh4AYQBuAGQAcgBvAGkAZABkAGUAYgB1AGcAawBlAHkwIQYJKoZI
+          hvcNAQkVMRQEElRpbWUgMTc5NzI3NTg1MjEzNzCCBDEGCSqGSIb3DQEHBqCCBCIwggQeAgEAMIIE
+          FwYJKoZIhvcNAQcBMGYGCSqGSIb3DQEFDTBZMDgGCSqGSIb3DQEFDDArBBTXurRxzJlHrggd1TpO
+          TVVrwTHwXwICJxACASAwDAYIKoZIhvcNAgkFADAdBglghkgBZQMEASoEEJBy2Wc9k7NCRCfJPHnX
+          ONGAggOgedTp9d4C4opaOimie7seYPNzg65rUePtV67HljiLFum0B0VLSVCRVKokYg33dHQrM9sQ
+          0WYgD4nicubY9gwZ6/VBNEJr7th2ri4XUyiOCM2g0cjxd2X/L5HkSYe9x60CNBm0QbcmA8AOlMvS
+          Ccj7FWSXNG/64NeidN7TBgm8BEU72r7Os1lIH+Tjs/eCR8VMryjqm67lj19mPARvzYhR4+Od/w3b
+          knc8o6bWWX0O79zn9eOSySf3hQQvq+dcLdOxCECEmM5hPwLncAHSm3vuyCgs2MpU8/C5a4T3jZIN
+          Xbtz3teYTAQ3/gvOVQoyAO6SSOlnTzmp96pe+KYX8SKYfzSKeYeFz1SLnlYo7LRR5Hv/SSTwv1rO
+          00uq6skSLDtDpOKhhoUUMO9v7zA5qmrxVt50e9oNVLR+Wdm3LnhcRKiqmUGI6UI9IMw5Ji7Pe+hF
+          9Sw+bBRTiepOVPypSmwOnoP1Lzm+VphxRMzq1JZsgCau/O608oiwQUzly5zjLHg2LU9lWQheOvcv
+          22sd1MnB9hMyKRnzPmjODHEaZEuAYnbtJCu2KExcxoUtYAQ+p61tVCCwSHpd5yKIDrNknbn1dmJ/
+          ovDB+RWTPmD8+ga/BsaS3HQ9EyA6QZisX5yH+v2ZZ+GonaQMXVo/USnskB8bA/BsDDQMMHSt4/F1
+          IQ13ADLo3JTN44aOruJH2OHyQgXuvrd3W62pJM+Z5TEvF/hQWE+9ycjsOzH7SD617u7BRJEHDPY4
+          QmGFx5d0dBT4pJ33Duk87TPX72IWgAtpN/4z4maEzFZMjKZrPPOPm2mG3p0Aanx1wGYZxzEJkpQc
+          Y3hmaJbIMROYp1oSj6iT9SEM/ESaMhN1ug1EVR1z23B3xTUdBjQbDbrEoffjj1m9sk6FUv72kOYk
+          WykCN6FpllOzSs+/dnvuGWgcXDrXB+6oWMLBYf6BKDYd4cg32bUVef6UYvIjIRcSkBd/YYlkc7zW
+          9hLBcMpnK4dClT/p8wG4sO8Qwxenfb7JQ8ZY1y9s5XpZTTto//LwSXJJUAd4UqIMDWewd8sT7zRV
+          E8RlcEgGo4Lw31yYuuYGY9qhJQOlM7sOnHj0STDfBYs2O34rZ9WLqstUpSVCsYDRT336uzuev9GF
+          FMfGurQZNfidKsSum0zrqy2Q/pCHQ1TnBvLR8/PCgyDjGbpUxtVI59Rxk+LfQ4Jxkb+34smNiW4k
+          kRZmPdTxvRdpwlqxe+0XZY1d5f0q0DBNMDEwDQYJYIZIAWUDBAIBBQAEIE2E8P7AcG9/ggNShA/W
+          rgFpiXiQYc5wxlXoFR6WGIH+BBSTdWMpKbF/ARsN6jcS0GQTEYwCQgICJxA=
+          KEY
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      - name: Compiler l'APK
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Publier l'APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk Coach.apk
+          gh release create "build-${{ github.run_number }}" Coach.apk --title "Build ${{ github.run_number }}" --notes "APK de test" --repo "${{ github.repository }}"
