@@ -40,8 +40,8 @@ android {
         applicationId = "fr.perso.coach"
         minSdk = 29
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.3"
+        versionCode = 4
+        versionName = "0.4"
     }
  
     signingConfigs {
@@ -75,6 +75,13 @@ dependencies {
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
  
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission
+        android:name="android.permission.SCHEDULE_EXACT_ALARM"
+        android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+ 
     <application
         android:label="Coach"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
@@ -86,6 +93,19 @@ dependencies {
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+ 
+        <receiver
+            android:name=".RappelReceiver"
+            android:exported="false" />
+ 
+        <receiver
+            android:name=".DemarrageReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
  
 </manifest>
@@ -631,6 +651,8 @@ import androidx.compose.ui.platform.LocalContext
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        creerCanalRappels(this)
+        planifierProchainRappel(this)
         setContent {
             MaterialTheme {
                 Surface(
@@ -780,7 +802,13 @@ fun enregistrerSeanceFaite(context: Context, date: String, faite: Boolean) {
 === FICHIER : app/src/main/java/fr/perso/coach/EcranSport.kt ===
 package fr.perso.coach
  
+import android.Manifest
+import android.app.TimePickerDialog
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -790,6 +818,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -798,6 +827,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -811,6 +841,24 @@ fun EcranSport(profil: Profil) {
     val programme = remember(profil) { genererProgramme(profil) }
     var faites by remember { mutableStateOf(chargerSeancesFaites(contexte)) }
     var ouvert by rememberSaveable { mutableStateOf(-1) }
+    var rappelActif by remember { mutableStateOf(rappelsActifs(contexte)) }
+    var heure by remember { mutableStateOf(heureRappel(contexte)) }
+    var minute by remember { mutableStateOf(minuteRappel(contexte)) }
+    var message by remember { mutableStateOf("") }
+ 
+    val demandePermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { accorde ->
+        if (accorde) {
+            enregistrerRappels(contexte, true, heure, minute)
+            planifierProchainRappel(contexte)
+            rappelActif = true
+            message = ""
+        } else {
+            message = "Les notifications sont refusées. Autorise-les dans les paramètres " +
+                "de l'application pour recevoir les rappels."
+        }
+    }
  
     val aujourdhui = LocalDate.now()
     val lundi = aujourdhui.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
@@ -839,6 +887,97 @@ fun EcranSport(profil: Profil) {
                 "Bravo, toutes les séances de la semaine sont faites !",
                 modifier = Modifier.padding(top = 4.dp)
             )
+        }
+ 
+        Card(modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        "Rappel les jours de séance",
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Switch(
+                        checked = rappelActif,
+                        onCheckedChange = { voulu ->
+                            if (voulu) {
+                                if (permissionNotificationsOk(contexte)) {
+                                    enregistrerRappels(contexte, true, heure, minute)
+                                    planifierProchainRappel(contexte)
+                                    rappelActif = true
+                                    message = ""
+                                } else {
+                                    demandePermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                }
+                            } else {
+                                enregistrerRappels(contexte, false, heure, minute)
+                                planifierProchainRappel(contexte)
+                                rappelActif = false
+                            }
+                        }
+                    )
+                }
+                Text(
+                    "Heure du rappel : " + formatHeure(heure, minute),
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+                OutlinedButton(
+                    onClick = {
+                        TimePickerDialog(
+                            contexte,
+                            { _, h, m ->
+                                heure = h
+                                minute = m
+                                enregistrerRappels(contexte, rappelActif, h, m)
+                                planifierProchainRappel(contexte)
+                            },
+                            heure,
+                            minute,
+                            true
+                        ).show()
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                ) {
+                    Text("Changer l'heure")
+                }
+                OutlinedButton(
+                    onClick = {
+                        if (permissionNotificationsOk(contexte)) {
+                            afficherNotification(
+                                contexte,
+                                "Coach : test",
+                                "Notification de test : tout fonctionne."
+                            )
+                            message = ""
+                        } else {
+                            message = "Active d'abord le rappel pour autoriser les notifications."
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                ) {
+                    Text("Notification de test immédiate")
+                }
+                OutlinedButton(
+                    onClick = {
+                        if (permissionNotificationsOk(contexte)) {
+                            planifierTest(contexte)
+                            message = "Test programmé : verrouille l'écran et patiente environ 1 minute."
+                        } else {
+                            message = "Active d'abord le rappel pour autoriser les notifications."
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                ) {
+                    Text("Test dans 1 minute (écran verrouillé)")
+                }
+                if (message.isNotEmpty()) {
+                    Text(message, modifier = Modifier.padding(top = 8.dp))
+                }
+            }
         }
  
         for (i in 0..6) {
@@ -913,6 +1052,182 @@ fun EcranSport(profil: Profil) {
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.padding(top = 8.dp, bottom = 16.dp)
         )
+    }
+}
+=== FICHIER : app/src/main/java/fr/perso/coach/Rappels.kt ===
+package fr.perso.coach
+ 
+import android.app.AlarmManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.util.Locale
+ 
+private const val NOM_PREFS_RAPPELS = "rappels"
+const val CANAL_RAPPELS = "rappels_seances"
+ 
+fun rappelsActifs(context: Context): Boolean =
+    context.getSharedPreferences(NOM_PREFS_RAPPELS, Context.MODE_PRIVATE).getBoolean("actif", false)
+ 
+fun heureRappel(context: Context): Int =
+    context.getSharedPreferences(NOM_PREFS_RAPPELS, Context.MODE_PRIVATE).getInt("heure", 18)
+ 
+fun minuteRappel(context: Context): Int =
+    context.getSharedPreferences(NOM_PREFS_RAPPELS, Context.MODE_PRIVATE).getInt("minute", 0)
+ 
+fun enregistrerRappels(context: Context, actif: Boolean, heure: Int, minute: Int) {
+    context.getSharedPreferences(NOM_PREFS_RAPPELS, Context.MODE_PRIVATE).edit()
+        .putBoolean("actif", actif)
+        .putInt("heure", heure)
+        .putInt("minute", minute)
+        .apply()
+}
+ 
+fun formatHeure(heure: Int, minute: Int): String =
+    String.format(Locale.FRANCE, "%02d:%02d", heure, minute)
+ 
+fun permissionNotificationsOk(context: Context): Boolean =
+    Build.VERSION.SDK_INT < 33 ||
+        context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+        PackageManager.PERMISSION_GRANTED
+ 
+fun creerCanalRappels(context: Context) {
+    val gestionnaire = context.getSystemService(NotificationManager::class.java)
+    val canal = NotificationChannel(
+        CANAL_RAPPELS,
+        "Rappels de séances",
+        NotificationManager.IMPORTANCE_HIGH
+    )
+    canal.description = "Rappels les jours de séance de sport"
+    canal.lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+    gestionnaire.createNotificationChannel(canal)
+}
+ 
+fun afficherNotification(context: Context, titre: String, texte: String) {
+    creerCanalRappels(context)
+    val gestionnaire = context.getSystemService(NotificationManager::class.java)
+    val ouvrir = PendingIntent.getActivity(
+        context,
+        0,
+        Intent(context, MainActivity::class.java),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+    val notification = Notification.Builder(context, CANAL_RAPPELS)
+        .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+        .setContentTitle(titre)
+        .setContentText(texte)
+        .setStyle(Notification.BigTextStyle().bigText(texte))
+        .setContentIntent(ouvrir)
+        .setAutoCancel(true)
+        .setVisibility(Notification.VISIBILITY_PUBLIC)
+        .setCategory(Notification.CATEGORY_REMINDER)
+        .build()
+    gestionnaire.notify(1, notification)
+}
+ 
+private fun pendingRappel(context: Context, test: Boolean): PendingIntent {
+    val intent = Intent(context, RappelReceiver::class.java)
+    if (test) intent.putExtra("test", true)
+    return PendingIntent.getBroadcast(
+        context,
+        if (test) 2 else 1,
+        intent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+}
+ 
+private fun programmerAlarme(context: Context, millis: Long, pending: PendingIntent) {
+    val alarme = context.getSystemService(AlarmManager::class.java)
+    try {
+        if (Build.VERSION.SDK_INT >= 31 && !alarme.canScheduleExactAlarms()) {
+            alarme.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, millis, pending)
+        } else {
+            alarme.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, millis, pending)
+        }
+    } catch (e: SecurityException) {
+        alarme.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, millis, pending)
+    }
+}
+ 
+fun prochainRappel(
+    programme: Map<Int, Seance>,
+    heure: Int,
+    minute: Int,
+    maintenant: LocalDateTime
+): LocalDateTime? {
+    for (decalage in 0..7) {
+        val date = maintenant.toLocalDate().plusDays(decalage.toLong())
+        val index = date.dayOfWeek.value - 1
+        if (programme.containsKey(index)) {
+            val moment = date.atTime(heure, minute)
+            if (moment.isAfter(maintenant)) return moment
+        }
+    }
+    return null
+}
+ 
+fun planifierProchainRappel(context: Context) {
+    val alarme = context.getSystemService(AlarmManager::class.java)
+    val pending = pendingRappel(context, false)
+    alarme.cancel(pending)
+    if (!rappelsActifs(context)) return
+    val profil = chargerProfil(context) ?: return
+    val programme = genererProgramme(profil)
+    val moment = prochainRappel(
+        programme,
+        heureRappel(context),
+        minuteRappel(context),
+        LocalDateTime.now()
+    ) ?: return
+    val millis = moment.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+    programmerAlarme(context, millis, pending)
+}
+ 
+fun planifierTest(context: Context) {
+    val millis = System.currentTimeMillis() + 60_000L
+    programmerAlarme(context, millis, pendingRappel(context, true))
+}
+ 
+class RappelReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.getBooleanExtra("test", false)) {
+            afficherNotification(
+                context,
+                "Coach : test de rappel",
+                "Si tu lis ce message, les rappels fonctionnent, même écran verrouillé."
+            )
+            return
+        }
+        val profil = chargerProfil(context)
+        if (profil != null && rappelsActifs(context)) {
+            val programme = genererProgramme(profil)
+            val aujourdhui = LocalDate.now()
+            val seance = programme[aujourdhui.dayOfWeek.value - 1]
+            val dejaFaite = chargerSeancesFaites(context).contains(aujourdhui.toString())
+            if (seance != null && !dejaFaite) {
+                afficherNotification(
+                    context,
+                    "C'est l'heure de ta séance",
+                    seance.titre + ". Ouvre Coach pour voir le détail."
+                )
+            }
+        }
+        planifierProchainRappel(context)
+    }
+}
+ 
+class DemarrageReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        planifierProchainRappel(context)
     }
 }
  
