@@ -31,19 +31,19 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
- 
+
 android {
     namespace = "fr.perso.coach"
     compileSdk = 35
- 
+
     defaultConfig {
         applicationId = "fr.perso.coach"
         minSdk = 29
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.5"
+        versionCode = 6
+        versionName = "0.6"
     }
- 
+
     signingConfigs {
         getByName("debug") {
             storeFile = rootProject.file("debug.keystore")
@@ -52,7 +52,7 @@ android {
             keyPassword = "android"
         }
     }
- 
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -64,24 +64,26 @@ android {
         compose = true
     }
 }
- 
+
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.ui:ui")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 }
 === FICHIER : app/src/main/AndroidManifest.xml ===
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
- 
+
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission
         android:name="android.permission.SCHEDULE_EXACT_ALARM"
         android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
- 
+
     <application
         android:label="Coach"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
@@ -93,11 +95,11 @@ dependencies {
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
- 
+
         <receiver
             android:name=".RappelReceiver"
             android:exported="false" />
- 
+
         <receiver
             android:name=".DemarrageReceiver"
             android:exported="true">
@@ -107,15 +109,15 @@ dependencies {
             </intent-filter>
         </receiver>
     </application>
- 
+
 </manifest>
 === FICHIER : app/src/main/java/fr/perso/coach/Profil.kt ===
 package fr.perso.coach
- 
+
 import android.content.Context
 import java.util.Locale
 import kotlin.math.roundToInt
- 
+
 data class Profil(
     val sexe: String,
     val age: Int,
@@ -129,7 +131,7 @@ data class Profil(
     val minutesParSeance: Int,
     val morphologie: Int = 1
 )
- 
+
 data class Objectifs(
     val metabolismeBase: Int,
     val depenseTotale: Int,
@@ -141,28 +143,28 @@ data class Objectifs(
     val ajustementMorpho: Int,
     val ajustementSuivi: Int
 )
- 
+
 val NIVEAUX_ACTIVITE = listOf(
     "Sédentaire (travail de bureau, peu de sport)" to 1.2,
     "Légèrement actif (1 à 3 séances par semaine)" to 1.375,
     "Modérément actif (3 à 5 séances par semaine)" to 1.55,
     "Très actif (6 à 7 séances par semaine)" to 1.725
 )
- 
+
 val SURPLUS = listOf(
     "Modéré : +300 kcal par jour" to 300,
     "Soutenu : +500 kcal par jour" to 500
 )
- 
+
 val MORPHOLOGIES = listOf(
     "Je prends du poids facilement (plutôt mésomorphe ou endomorphe)" to -100,
     "Ma prise de poids est normale" to 0,
     "J'ai beaucoup de mal à prendre du poids (plutôt ectomorphe)" to 200
 )
- 
+
 fun virgule(valeur: Double): String =
     String.format(Locale.FRANCE, "%.1f", valeur)
- 
+
 fun calculerObjectifs(p: Profil, ajustementSuivi: Int = 0): Objectifs {
     val base = 10.0 * p.poidsKg + 6.25 * p.tailleCm - 5.0 * p.age
     val metabolismeBase = if (p.sexe == "H") base + 5.0 else base - 161.0
@@ -185,9 +187,9 @@ fun calculerObjectifs(p: Profil, ajustementSuivi: Int = 0): Objectifs {
         ajustementSuivi = ajustementSuivi
     )
 }
- 
+
 private const val NOM_PREFS = "profil"
- 
+
 fun sauvegarderProfil(context: Context, p: Profil) {
     context.getSharedPreferences(NOM_PREFS, Context.MODE_PRIVATE).edit()
         .putBoolean("complet", true)
@@ -204,7 +206,7 @@ fun sauvegarderProfil(context: Context, p: Profil) {
         .putInt("morpho", p.morphologie)
         .apply()
 }
- 
+
 fun chargerProfil(context: Context): Profil? {
     val sp = context.getSharedPreferences(NOM_PREFS, Context.MODE_PRIVATE)
     if (!sp.getBoolean("complet", false)) return null
@@ -224,7 +226,7 @@ fun chargerProfil(context: Context): Profil? {
 }
 === FICHIER : app/src/main/java/fr/perso/coach/EcranQuestionnaire.kt ===
 package fr.perso.coach
- 
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -249,10 +251,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
- 
+
 val CHOIX_JOURS = listOf(2, 3, 4, 5)
 val CHOIX_DUREE = listOf(30, 45, 60, 90)
- 
+
 @Composable
 fun ChoixUnique(
     titre: String,
@@ -278,7 +280,7 @@ fun ChoixUnique(
         }
     }
 }
- 
+
 @Composable
 fun EcranQuestionnaire(
     onTermine: (Profil) -> Unit,
@@ -296,7 +298,7 @@ fun EcranQuestionnaire(
     var jours by rememberSaveable { mutableStateOf(1) }
     var duree by rememberSaveable { mutableStateOf(1) }
     var erreur by rememberSaveable { mutableStateOf("") }
- 
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -308,9 +310,9 @@ fun EcranQuestionnaire(
             "Ces informations servent uniquement à calculer tes objectifs. Elles restent sur ton téléphone.",
             modifier = Modifier.padding(top = 8.dp)
         )
- 
+
         ChoixUnique("Sexe", listOf("Homme", "Femme"), sexe) { sexe = it }
- 
+
         OutlinedTextField(
             value = age,
             onValueChange = { age = it.filter { c -> c.isDigit() }.take(3) },
@@ -337,19 +339,19 @@ fun EcranQuestionnaire(
             singleLine = true,
             modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
         )
- 
+
         ChoixUnique(
             "Niveau d'activité actuel",
             NIVEAUX_ACTIVITE.map { it.first },
             activite
         ) { activite = it }
- 
+
         ChoixUnique(
             "Rythme de prise de poids souhaité",
             SURPLUS.map { it.first },
             rythme
         ) { rythme = it }
- 
+
         ChoixUnique(
             "Ta morphologie",
             MORPHOLOGIES.map { it.first },
@@ -360,7 +362,7 @@ fun EcranQuestionnaire(
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.padding(top = 4.dp)
         )
- 
+
         Text(
             "Sports que tu veux pratiquer",
             style = MaterialTheme.typography.titleMedium,
@@ -389,19 +391,19 @@ fun EcranQuestionnaire(
                 modifier = Modifier.padding(start = 12.dp)
             )
         }
- 
+
         ChoixUnique(
             "Séances par semaine",
             CHOIX_JOURS.map { "$it séances" },
             jours
         ) { jours = it }
- 
+
         ChoixUnique(
             "Durée d'une séance",
             CHOIX_DUREE.map { "$it minutes" },
             duree
         ) { duree = it }
- 
+
         if (erreur.isNotEmpty()) {
             Text(
                 erreur,
@@ -409,7 +411,7 @@ fun EcranQuestionnaire(
                 modifier = Modifier.padding(top = 16.dp)
             )
         }
- 
+
         Button(
             onClick = {
                 val ageV = age.toIntOrNull()
@@ -452,7 +454,7 @@ fun EcranQuestionnaire(
 }
 === FICHIER : app/src/main/java/fr/perso/coach/EcranPrincipal.kt ===
 package fr.perso.coach
- 
+
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -474,7 +476,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
- 
+
 @Composable
 fun EcranPrincipal(
     profil: Profil,
@@ -488,13 +490,13 @@ fun EcranPrincipal(
         "🍽" to "Repas",
         "⚖" to "Poids"
     )
- 
+
     Column(modifier = modifier.fillMaxSize()) {
         Box(modifier = Modifier.weight(1f)) {
             when (onglet) {
                 0 -> EcranAccueil(profil, onRefaire)
                 1 -> EcranSport(profil)
-                2 -> EcranRepas()
+                2 -> EcranRepas(profil)
                 else -> EcranPoids(profil)
             }
         }
@@ -510,7 +512,7 @@ fun EcranPrincipal(
         }
     }
 }
- 
+
 @Composable
 fun EcranAccueil(profil: Profil, onRefaire: () -> Unit) {
     val contexte = LocalContext.current
@@ -520,7 +522,7 @@ fun EcranAccueil(profil: Profil, onRefaire: () -> Unit) {
     val surplus = SURPLUS[profil.surplusIndex].second
     val coefficient = NIVEAUX_ACTIVITE[profil.niveauActivite].second
     val signe = if (o.ajustementMorpho > 0) "+" else ""
- 
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -528,7 +530,7 @@ fun EcranAccueil(profil: Profil, onRefaire: () -> Unit) {
             .padding(20.dp)
     ) {
         Text("Tes objectifs du jour", style = MaterialTheme.typography.headlineMedium)
- 
+
         Card(modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text("${o.calories} kcal", style = MaterialTheme.typography.displaySmall)
@@ -554,7 +556,7 @@ fun EcranAccueil(profil: Profil, onRefaire: () -> Unit) {
                 )
             }
         }
- 
+
         Text(
             "Comment c'est calculé",
             style = MaterialTheme.typography.titleMedium,
@@ -608,7 +610,7 @@ fun EcranAccueil(profil: Profil, onRefaire: () -> Unit) {
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.padding(top = 12.dp)
         )
- 
+
         Button(
             onClick = onRefaire,
             modifier = Modifier.fillMaxWidth().padding(top = 24.dp)
@@ -617,20 +619,9 @@ fun EcranAccueil(profil: Profil, onRefaire: () -> Unit) {
         }
     }
 }
- 
-@Composable
-fun EcranRepas() {
-    Column(modifier = Modifier.fillMaxSize().padding(20.dp)) {
-        Text("Tes repas", style = MaterialTheme.typography.headlineMedium)
-        Text(
-            "Le journal alimentaire et la recherche d'aliments arrivent bientôt.",
-            modifier = Modifier.padding(top = 12.dp)
-        )
-    }
-}
 === FICHIER : app/src/main/java/fr/perso/coach/MainActivity.kt ===
 package fr.perso.coach
- 
+
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -645,7 +636,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
- 
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -683,19 +674,19 @@ class MainActivity : ComponentActivity() {
 }
 === FICHIER : app/src/main/java/fr/perso/coach/Programme.kt ===
 package fr.perso.coach
- 
+
 import android.content.Context
- 
+
 data class Seance(
     val titre: String,
     val type: Char,
     val lignes: List<String>
 )
- 
+
 val JOURS_SEMAINE = listOf(
     "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"
 )
- 
+
 private val EXERCICES_A = listOf(
     "Squats : 3 séries de 10 à 20 répétitions",
     "Pompes (sur les genoux si besoin) : 3 séries de 6 à 15 répétitions",
@@ -706,7 +697,7 @@ private val EXERCICES_A = listOf(
     "Dips sur une chaise stable : 3 séries de 8 à 15 répétitions",
     "Montées sur pointes de pieds : 3 séries de 15 à 25 répétitions"
 )
- 
+
 private val EXERCICES_B = listOf(
     "Squat bulgare (pied arrière sur une chaise) : 3 séries de 8 à 12 répétitions par jambe",
     "Pompes pieds surélevés : 3 séries de 6 à 12 répétitions",
@@ -717,7 +708,7 @@ private val EXERCICES_B = listOf(
     "Dips sur une chaise stable : 3 séries de 8 à 15 répétitions",
     "Montées sur pointes à une jambe : 3 séries de 10 à 20 répétitions par jambe"
 )
- 
+
 private fun seanceMusculation(variantA: Boolean, minutes: Int): Seance {
     val nombre = when (minutes) {
         30 -> 4
@@ -738,7 +729,7 @@ private fun seanceMusculation(variantA: Boolean, minutes: Int): Seance {
     lignes.add("En cas de douleur autre que la fatigue musculaire, arrête l'exercice.")
     return Seance("Musculation à domicile $lettre · $minutes min", 'M', lignes)
 }
- 
+
 private fun seanceNatation(minutes: Int): Seance {
     val corps = minutes - 10
     val lignes = listOf(
@@ -749,14 +740,14 @@ private fun seanceNatation(minutes: Int): Seance {
     )
     return Seance("Natation · $minutes min", 'N', lignes)
 }
- 
+
 private fun joursDeSeance(n: Int, deuxSports: Boolean): List<Int> = when (n) {
     2 -> listOf(1, 4)
     3 -> listOf(0, 2, 4)
     4 -> if (deuxSports) listOf(0, 2, 4, 5) else listOf(0, 1, 3, 4)
     else -> if (deuxSports) listOf(0, 1, 3, 4, 5) else listOf(0, 1, 2, 4, 5)
 }
- 
+
 private fun typesDeSeance(n: Int, p: Profil): List<Char> = when {
     p.natation && p.musculation -> when (n) {
         2 -> listOf('M', 'N')
@@ -767,7 +758,7 @@ private fun typesDeSeance(n: Int, p: Profil): List<Char> = when {
     p.musculation -> List(n) { 'M' }
     else -> List(n) { 'N' }
 }
- 
+
 fun genererProgramme(p: Profil): Map<Int, Seance> {
     val n = p.joursParSemaine
     val jours = joursDeSeance(n, p.natation && p.musculation)
@@ -784,14 +775,14 @@ fun genererProgramme(p: Profil): Map<Int, Seance> {
     }
     return resultat
 }
- 
+
 private const val NOM_PREFS_SUIVI = "suivi"
- 
+
 fun chargerSeancesFaites(context: Context): Set<String> {
     val sp = context.getSharedPreferences(NOM_PREFS_SUIVI, Context.MODE_PRIVATE)
     return sp.getStringSet("faites", emptySet())?.toSet() ?: emptySet()
 }
- 
+
 fun enregistrerSeanceFaite(context: Context, date: String, faite: Boolean) {
     val sp = context.getSharedPreferences(NOM_PREFS_SUIVI, Context.MODE_PRIVATE)
     val actuel = (sp.getStringSet("faites", emptySet()) ?: emptySet()).toMutableSet()
@@ -800,7 +791,7 @@ fun enregistrerSeanceFaite(context: Context, date: String, faite: Boolean) {
 }
 === FICHIER : app/src/main/java/fr/perso/coach/EcranSport.kt ===
 package fr.perso.coach
- 
+
 import android.Manifest
 import android.app.TimePickerDialog
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -833,7 +824,7 @@ import androidx.compose.ui.unit.dp
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.TemporalAdjusters
- 
+
 @Composable
 fun EcranSport(profil: Profil) {
     val contexte = LocalContext.current
@@ -844,7 +835,7 @@ fun EcranSport(profil: Profil) {
     var heure by remember { mutableStateOf(heureRappel(contexte)) }
     var minute by remember { mutableStateOf(minuteRappel(contexte)) }
     var message by remember { mutableStateOf("") }
- 
+
     val demandePermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { accorde ->
@@ -858,7 +849,7 @@ fun EcranSport(profil: Profil) {
                 "de l'application pour recevoir les rappels."
         }
     }
- 
+
     val aujourdhui = LocalDate.now()
     val lundi = aujourdhui.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
     val prevues = programme.size
@@ -868,7 +859,7 @@ fun EcranSport(profil: Profil) {
             validees++
         }
     }
- 
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -887,7 +878,7 @@ fun EcranSport(profil: Profil) {
                 modifier = Modifier.padding(top = 4.dp)
             )
         }
- 
+
         Card(modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Row(
@@ -978,7 +969,7 @@ fun EcranSport(profil: Profil) {
                 }
             }
         }
- 
+
         for (i in 0..6) {
             val date = lundi.plusDays(i.toLong())
             val seance = programme[i]
@@ -989,7 +980,7 @@ fun EcranSport(profil: Profil) {
             } else {
                 JOURS_SEMAINE[i] + " " + date.dayOfMonth
             }
- 
+
             Card(modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(titreJour, style = MaterialTheme.typography.titleMedium)
@@ -1032,7 +1023,7 @@ fun EcranSport(profil: Profil) {
                 }
             }
         }
- 
+
         Text(
             "Sources du programme",
             style = MaterialTheme.typography.titleMedium,
@@ -1055,7 +1046,7 @@ fun EcranSport(profil: Profil) {
 }
 === FICHIER : app/src/main/java/fr/perso/coach/Rappels.kt ===
 package fr.perso.coach
- 
+
 import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
@@ -1070,19 +1061,19 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.util.Locale
- 
+
 private const val NOM_PREFS_RAPPELS = "rappels"
 const val CANAL_RAPPELS = "rappels_seances"
- 
+
 fun rappelsActifs(context: Context): Boolean =
     context.getSharedPreferences(NOM_PREFS_RAPPELS, Context.MODE_PRIVATE).getBoolean("actif", false)
- 
+
 fun heureRappel(context: Context): Int =
     context.getSharedPreferences(NOM_PREFS_RAPPELS, Context.MODE_PRIVATE).getInt("heure", 18)
- 
+
 fun minuteRappel(context: Context): Int =
     context.getSharedPreferences(NOM_PREFS_RAPPELS, Context.MODE_PRIVATE).getInt("minute", 0)
- 
+
 fun enregistrerRappels(context: Context, actif: Boolean, heure: Int, minute: Int) {
     context.getSharedPreferences(NOM_PREFS_RAPPELS, Context.MODE_PRIVATE).edit()
         .putBoolean("actif", actif)
@@ -1090,15 +1081,15 @@ fun enregistrerRappels(context: Context, actif: Boolean, heure: Int, minute: Int
         .putInt("minute", minute)
         .apply()
 }
- 
+
 fun formatHeure(heure: Int, minute: Int): String =
     String.format(Locale.FRANCE, "%02d:%02d", heure, minute)
- 
+
 fun permissionNotificationsOk(context: Context): Boolean =
     Build.VERSION.SDK_INT < 33 ||
         context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
         PackageManager.PERMISSION_GRANTED
- 
+
 fun creerCanalRappels(context: Context) {
     val gestionnaire = context.getSystemService(NotificationManager::class.java)
     val canal = NotificationChannel(
@@ -1110,7 +1101,7 @@ fun creerCanalRappels(context: Context) {
     canal.lockscreenVisibility = Notification.VISIBILITY_PUBLIC
     gestionnaire.createNotificationChannel(canal)
 }
- 
+
 fun afficherNotification(context: Context, titre: String, texte: String) {
     creerCanalRappels(context)
     val gestionnaire = context.getSystemService(NotificationManager::class.java)
@@ -1132,7 +1123,7 @@ fun afficherNotification(context: Context, titre: String, texte: String) {
         .build()
     gestionnaire.notify(1, notification)
 }
- 
+
 private fun pendingRappel(context: Context, test: Boolean): PendingIntent {
     val intent = Intent(context, RappelReceiver::class.java)
     if (test) intent.putExtra("test", true)
@@ -1143,7 +1134,7 @@ private fun pendingRappel(context: Context, test: Boolean): PendingIntent {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
 }
- 
+
 private fun programmerAlarme(context: Context, millis: Long, pending: PendingIntent) {
     val alarme = context.getSystemService(AlarmManager::class.java)
     try {
@@ -1156,7 +1147,7 @@ private fun programmerAlarme(context: Context, millis: Long, pending: PendingInt
         alarme.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, millis, pending)
     }
 }
- 
+
 fun prochainRappel(
     programme: Map<Int, Seance>,
     heure: Int,
@@ -1173,7 +1164,7 @@ fun prochainRappel(
     }
     return null
 }
- 
+
 fun planifierProchainRappel(context: Context) {
     val alarme = context.getSystemService(AlarmManager::class.java)
     val pending = pendingRappel(context, false)
@@ -1190,12 +1181,12 @@ fun planifierProchainRappel(context: Context) {
     val millis = moment.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
     programmerAlarme(context, millis, pending)
 }
- 
+
 fun planifierTest(context: Context) {
     val millis = System.currentTimeMillis() + 60_000L
     programmerAlarme(context, millis, pendingRappel(context, true))
 }
- 
+
 class RappelReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.getBooleanExtra("test", false)) {
@@ -1223,7 +1214,7 @@ class RappelReceiver : BroadcastReceiver() {
         planifierProchainRappel(context)
     }
 }
- 
+
 class DemarrageReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         planifierProchainRappel(context)
@@ -1231,17 +1222,17 @@ class DemarrageReceiver : BroadcastReceiver() {
 }
 === FICHIER : app/src/main/java/fr/perso/coach/Poids.kt ===
 package fr.perso.coach
- 
+
 import android.content.Context
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
- 
+
 data class Pesee(val date: LocalDate, val kg: Double)
- 
+
 data class Bilan(val message: String, val delta: Int)
- 
+
 private const val NOM_PREFS_POIDS = "poids"
- 
+
 fun chargerPesees(context: Context): List<Pesee> {
     val sp = context.getSharedPreferences(NOM_PREFS_POIDS, Context.MODE_PRIVATE)
     val brut = sp.getStringSet("pesees", emptySet()) ?: emptySet()
@@ -1260,7 +1251,7 @@ fun chargerPesees(context: Context): List<Pesee> {
     }
     return liste.sortedBy { it.date }
 }
- 
+
 fun enregistrerPesee(context: Context, date: LocalDate, kg: Double) {
     val sp = context.getSharedPreferences(NOM_PREFS_POIDS, Context.MODE_PRIVATE)
     val actuel = (sp.getStringSet("pesees", emptySet()) ?: emptySet()).toMutableSet()
@@ -1269,7 +1260,7 @@ fun enregistrerPesee(context: Context, date: LocalDate, kg: Double) {
     actuel.add(prefixe + kg.toString())
     sp.edit().putStringSet("pesees", actuel).apply()
 }
- 
+
 fun supprimerPesee(context: Context, date: LocalDate) {
     val sp = context.getSharedPreferences(NOM_PREFS_POIDS, Context.MODE_PRIVATE)
     val actuel = (sp.getStringSet("pesees", emptySet()) ?: emptySet()).toMutableSet()
@@ -1277,10 +1268,10 @@ fun supprimerPesee(context: Context, date: LocalDate) {
     actuel.removeAll { it.startsWith(prefixe) }
     sp.edit().putStringSet("pesees", actuel).apply()
 }
- 
+
 fun ajustementSuivi(context: Context): Int =
     context.getSharedPreferences(NOM_PREFS_POIDS, Context.MODE_PRIVATE).getInt("ajustement", 0)
- 
+
 fun dateAjustement(context: Context): LocalDate? {
     val texte = context.getSharedPreferences(NOM_PREFS_POIDS, Context.MODE_PRIVATE)
         .getString("date_ajustement", null) ?: return null
@@ -1290,7 +1281,7 @@ fun dateAjustement(context: Context): LocalDate? {
         null
     }
 }
- 
+
 fun appliquerAjustement(context: Context, delta: Int) {
     val sp = context.getSharedPreferences(NOM_PREFS_POIDS, Context.MODE_PRIVATE)
     val nouveau = (sp.getInt("ajustement", 0) + delta).coerceIn(-300, 500)
@@ -1299,14 +1290,14 @@ fun appliquerAjustement(context: Context, delta: Int) {
         .putString("date_ajustement", LocalDate.now().toString())
         .apply()
 }
- 
+
 fun reinitialiserSuivi(context: Context) {
     context.getSharedPreferences(NOM_PREFS_POIDS, Context.MODE_PRIVATE).edit()
         .remove("ajustement")
         .remove("date_ajustement")
         .apply()
 }
- 
+
 fun calculerBilan(
     pesees: List<Pesee>,
     objectifHebdo: Double,
@@ -1331,7 +1322,7 @@ fun calculerBilan(
             0
         )
     }
- 
+
     val debut = fenetre.first().date
     val xs = fenetre.map { ChronoUnit.DAYS.between(debut, it.date).toDouble() }
     val ys = fenetre.map { it.kg }
@@ -1349,7 +1340,7 @@ fun calculerBilan(
     val tendance = "Tendance actuelle : $signe${virgule(parSemaine)} kg par semaine " +
         "(objectif : environ ${virgule(objectifHebdo)}). "
     val ratio = parSemaine / objectifHebdo
- 
+
     return when {
         parSemaine > 1.0 -> Bilan(
             tendance + "Ce gain est très rapide. Réduis un peu les calories et, en cas " +
@@ -1385,7 +1376,7 @@ fun calculerBilan(
 }
 === FICHIER : app/src/main/java/fr/perso/coach/EcranPoids.kt ===
 package fr.perso.coach
- 
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -1420,7 +1411,7 @@ import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
- 
+
 @Composable
 fun CourbePoids(points: List<Pesee>) {
     val couleur = MaterialTheme.colorScheme.primary
@@ -1429,7 +1420,7 @@ fun CourbePoids(points: List<Pesee>) {
     val premier = points.first().date
     val dernier = points.last().date
     val jours = maxOf(1L, ChronoUnit.DAYS.between(premier, dernier)).toFloat()
- 
+
     Canvas(modifier = Modifier.fillMaxWidth().height(180.dp)) {
         val marge = 16f
         val largeur = size.width - 2 * marge
@@ -1444,7 +1435,7 @@ fun CourbePoids(points: List<Pesee>) {
         drawPath(chemin, couleur, style = Stroke(width = 4f))
     }
 }
- 
+
 @Composable
 fun EcranPoids(profil: Profil) {
     val contexte = LocalContext.current
@@ -1453,7 +1444,7 @@ fun EcranPoids(profil: Profil) {
     var erreur by rememberSaveable { mutableStateOf("") }
     var ajustement by remember { mutableStateOf(ajustementSuivi(contexte)) }
     var depuis by remember { mutableStateOf(dateAjustement(contexte)) }
- 
+
     val aujourdhui = LocalDate.now()
     val format = DateTimeFormatter.ofPattern("dd/MM/yyyy")
     val objectifs = calculerObjectifs(profil, 0)
@@ -1462,7 +1453,7 @@ fun EcranPoids(profil: Profil) {
     val evolution = actuel - profil.poidsKg
     val signeEvolution = if (evolution >= 0) "+" else ""
     val bilan = calculerBilan(pesees, objectifs.gainHebdoKg, depuis, aujourdhui)
- 
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1470,7 +1461,7 @@ fun EcranPoids(profil: Profil) {
             .padding(20.dp)
     ) {
         Text("Ton poids", style = MaterialTheme.typography.headlineMedium)
- 
+
         Card(modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text("${virgule(actuel)} kg", style = MaterialTheme.typography.displaySmall)
@@ -1486,7 +1477,7 @@ fun EcranPoids(profil: Profil) {
                 )
             }
         }
- 
+
         OutlinedTextField(
             value = saisie,
             onValueChange = {
@@ -1526,7 +1517,7 @@ fun EcranPoids(profil: Profil) {
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.padding(top = 8.dp)
         )
- 
+
         if (pesees.size >= 2) {
             val recentes = pesees.takeLast(30)
             Card(modifier = Modifier.fillMaxWidth().padding(top = 20.dp)) {
@@ -1543,7 +1534,7 @@ fun EcranPoids(profil: Profil) {
                 }
             }
         }
- 
+
         Card(modifier = Modifier.fillMaxWidth().padding(top = 20.dp)) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text("Bilan et ajustement", style = MaterialTheme.typography.titleMedium)
@@ -1597,7 +1588,7 @@ fun EcranPoids(profil: Profil) {
                 )
             }
         }
- 
+
         if (pesees.isNotEmpty()) {
             Text(
                 "Historique",
@@ -1626,4 +1617,694 @@ fun EcranPoids(profil: Profil) {
         Text("", modifier = Modifier.padding(bottom = 16.dp))
     }
 }
- 
+=== FICHIER : app/src/main/assets/ciqual.csv ===
+Spécialité végétale type fromage à tartiner, au soja, préemballée;174;11.7;1.05;13.1
+Spécialité végétale type fromage, à la noix de cajou, préemballée;441;14.5;15.2;35.3
+Spécialité végétale type fromage en tranche ou râpé, sans soja, préemballée;271;0.25;21.2;20.1
+Fines tranches végétales, préemballées;242;29.7;4.13;11.1
+Spécialité végétale type pâté, préemballée;197;3.56;9.45;15.4
+Haché à base de boeuf et soja, préemballé;214;15;2.48;14.6
+Nuggets ou croquette panée de poulet (contenant du soja), préemballé;220;13.4;16.7;10.3
+Saucisse de volaille type knack (contenant du soja), préemballée;208;12.1;2.72;15.8
+Jus d'ananas, à base de concentré;52.3;0.41;11.9;0.1
+Jus multifruit, pur jus, multivitaminé;48.4;0.48;11.3;0.1
+Jus de fruits (aliment moyen);46.8;0.53;10.2;0.13
+Jus de carotte, pur jus;29.4;0.4;6.55;0.1
+Jus de citron, fait maison;28.6;0.35;2.52;0.24
+Nectar multifruit, base pomme, standard;41.1;0.28;10;0.1
+Nectar multifruit, base pomme, multivitaminé;36.4;0.05;9.1;0.1
+Jus multifruit, base orange, multivitaminé;45.5;0.25;11.3;0.8
+Jus d'orange, à base de concentré;45.6;0.63;9.59;0.13
+Jus d'orange, frais;44.8;0.7;9.19;0.2
+Jus de pomme, à base de concentré;48.5;0.24;11.3;0.1
+Jus de pamplemousse (pomélo), à base de concentré;40.9;0.52;8.41;0.1
+Jus de raisin, pur jus;69.2;0.25;16.3;0.06
+Jus de grenade, pur jus;54;0.15;12.7;0.29
+Jus de pruneau;77.4;0.37;18.7;0.04
+Jus de raisin, à base de concentré;67.1;0.31;16;0.11
+Nectar de fraise;47.5;0.3;11.3;0.1
+Jus de mangue, frais;38.8;0.19;9.5;0
+Jus de fruit de la passion ou maracudja, frais;61.7;0.67;14.3;0.18
+Jus de pamplemousse (pomélo), frais;43.7;0.5;9.1;0.1
+Jus de tomate, pur jus, salé à 3 g/L;23.2;0.88;4.13;0.17
+Jus de pamplemousse (pomelo), pur jus;42.5;0.49;8.89;0.08
+Jus de citron, pur jus;29.4;0.4;6.1;0.29
+Jus de citron vert, frais;9.87;0.42;1.69;0.07
+Jus de citron vert, pur jus;25.7;0.25;1.69;0.23
+Jus de tomate, pur jus, salé à 6 g/L;20.1;0.88;3.32;0.11
+Jus multifruit, à base de jus et purée de fruits;49.1;0.46;11.5;0.11
+Jus de clémentine ou mandarine, pur jus;46.7;0.66;10.4;0.14
+Jus multifruit, pur jus, standard;46.5;0.25;11.2;0.3
+Jus multifruit, base raisin, standard;54.6;0.5;13;0
+Jus multifruit, base orange, standard;46.8;0.7;10.4;0.16
+Jus de grenade, frais;47.2;0.2;11.6;0
+Jus de cerise des Antilles ou d'acérola, frais;22.9;0.4;4.5;0.3
+Nectar d'abricot;58.6;0.21;13.7;0.03
+Nectar de papaye;58.9;0.17;13.9;0.15
+Jus multifruit, base pomme, standard;49.9;0.33;12.2;0.1
+Jus multifruit, base pomme, multivitaminé;41.9;0.33;10.1;0.1
+Jus de fruit(s) et de légume(s), pur jus;42.8;0.85;9.5;0
+Jus de tomate, pur jus (aliment moyen);21.7;0.88;3.73;0.14
+Nectar de poire;62.5;0.19;14.8;0.04
+Nectar multifruit, multivitaminé;47.2;0.24;11.3;0.1
+Nectar multifruit, standard;49.7;0.3;11.5;0.09
+Nectar multifruit, base orange, multivitaminé;42.6;0.4;10.3;0.1
+Nectar multifruit, base orange, standard;50.2;0.25;11.9;0.1
+Nectar, avec édulcorants, allégé en sucres;23.2;0.17;5.49;0.04
+Jus multifruit, à base de concentré, standard;49.6;0.52;11.2;0.15
+Jus d'orange, pur jus;45.4;0.61;9.61;0.11
+Jus multifruit, à base de concentré, multivitaminé;45.5;0.29;10.8;0.09
+Jus de fruits, pur jus (aliment moyen);46.6;0.51;10.2;0.11
+Jus d'ananas, pur jus;52.9;0.41;12.1;0.07
+Jus de pomme, pur jus;48.9;0.17;11.4;0.14
+Jus de légumes, pur jus (aliment moyen);24.3;0.72;4.69;0.13
+Nectar de pomme;44.9;0.14;10.9;0.07
+Jus de fruits, à base de concentré (aliment moyen);47.6;0.55;10.4;0.13
+Nectar de fruit de la passion ou maracuja;68;0.3;15.2;0.1
+Nectar de banane;53.8;0.23;12.8;0.05
+Nectar de goyave;48;0.14;10.9;0.23
+Nectar de mangue;52.1;0.21;11.3;0.08
+Nectar de pêche;50.3;0.22;12.1;0.05
+Nectar d'ananas;52.4;0.1;13;0
+Nectar d'orange;41.6;0.32;9.19;0.09
+Jus d'orange sanguine, pur jus;45.6;0.63;10.2;0.1
+Jus de canneberge ou cranberry;49.8;0;12.1;0.13
+Smoothie, sans précision sur la teneur en fruits et les ingrédients autres que fruits;60.2;0.62;12.9;0.26
+Tapioca ou perles du Japon, cru;354;0.19;87.8;0.02
+Pomme de terre, sans peau, rôtie/cuite au four;91.9;1.96;20.1;0.1
+Pomme de terre, bouillie/cuite à l'eau;81;1.8;16.8;0.34
+Chips de pommes de terre nature ou aromatisées;532;6;51;32.7
+Pomme de terre nouvelle ou primeur, bouillie/cuite à l'eau;71.6;1.44;15;0.3
+Pomme de terre, sans peau, crue;80;2.02;16.2;0.09
+Pomme de terre, appertisée, égouttée;57.2;1.58;10.7;0.41
+Pomme de terre noisette, surgelée, à cuire;179;2.44;25.3;7.02
+Pomme de terre vapeur, sous vide;76;1.84;15.8;0.25
+Pomme de terre poêlée, avec matière grasse;137;2.5;17.3;5.7
+Flocons de pomme de terre, au lait ou à la crème, déshydratés;376;10.1;71;3.97
+Purée de pomme de terre, à base de flocons, reconstituée avec lait entier et matière grasse;107;1.92;12.6;5.18
+Purée de pomme de terre, avec lait et beurre, sans sel ajouté;94.8;1.89;15.7;2.4
+Purée de pomme de terre, à base de flocons, reconstituée avec lait demi-écrémé et eau, non salée;68.5;2.63;12.4;0.53
+Pomme de terre dauphine, surgelée, à cuire;242;4.25;19.7;15.7
+Pomme de terre dauphine, surgelée, cuite;302;4.5;30.2;17.7
+Flocons de pomme de terre, nature, déshydratés;346;8;73.5;0.41
+Pomme de terre nouvelle ou primeur, crue;76.4;1.94;15.8;0.3
+Potatoes ou wedges ou quartiers de pommes de terre épicés, surgelées, cuites;175;3.25;25.3;5.8
+Pomme de terre, rôtie/cuite au four;91.4;2.5;19;0.13
+Pomme de terre sautée/poêlée/rissolée, préfrite, surgelée, cuite;156;2.81;23;4.8
+Pomme de terre de conservation, sans peau, bouillie/cuite à l'eau;72.6;1.81;15.4;0.5
+Pomme de terre nouvelle ou primeur, bouillie/cuite à l'eau, sans peau;71.1;1.84;14.9;0.1
+Frites de pommes de terre, surgelées, rôties/cuites au four;213;3.75;32.6;6.6
+Frites de pommes de terre, surgelées, cuites en friteuse;258;3.28;32.7;11.9
+Pomme de terre duchesse, surgelée, cuite;218;3.44;29.6;8.5
+Pomme de terre noisette, surgelée, cuite;191;2.81;28.4;6.6
+Pomme de terre sautée/poêlée/rissolée à la graisse de canard;200;2.44;20.8;11.4
+Chips de pommes de terre nature ou aromatisées, à l'ancienne;551;5.62;46.7;36.9
+Chips de pommes de terre nature ou aromatisées, allégées en matière grasse (et assimilés );481;6.57;61.4;22.1
+Rostis ou galette de pomme de terre;182;2.38;22.5;8.3
+Purée de pomme de terre, avec lait et beurre, salée;117;1.98;11.3;6.7
+Aligot (purée de pomme de terre à la tomme fraîche), préemballé;195;8.06;9.5;13.3
+Pomme de terre duchesse, surgelée, à cuire;157;2.41;21.4;6.26
+Pomme de terre sautée/poêlée/rissolée, préfrite, surgelée, à cuire;137;2.35;20.4;4.5
+Frites de pommes de terre, surgelées, préfrites, pour cuisson au four;142;2.38;21;4.73
+Frites de pommes de terre, surgelées, préfrites, pour cuisson micro-onde;223;3.26;27.2;10.2
+Frites de pommes de terre, surgelées, préfrites, pour cuisson en friteuse;244;3.12;29.1;12.1
+Purée de pomme de terre (aliment moyen);96.8;2.1;13;3.7
+Pomme de terre, cuite (aliment moyen);94.9;2.05;17.2;1.58
+Croquette de pomme de terre, surgelée, à cuire;164;2.52;22.4;6.59
+Chips de pommes de terre nature ou aromatisées, sans sel ajouté;503;6.2;47.6;30.8
+Poêlée de pommes de terre à la sarladaise (graisse de canard, ail et persil), surgelée, à cuire;203;2.27;20.9;11.6
+Potatoes ou wedges ou quartiers de pommes de terre épicés, surgelées, à cuire;141;2.48;20.3;5
+Pomme de terre grenaille, préfrite, surgelée, à cuire;133;2.4;17.9;5.3
+Fécule de pomme de terre;348;0;86.3;0.2
+Patate douce, crue;81.2;1.57;17.1;0.05
+Patate douce, cuite;79.1;1.69;16.3;0.15
+Patate douce, purée, cuisinée à la crème;79.8;1.1;12.1;2
+Vin cuisiné (alcool évaporé);15;0.1;3.66;0
+Alcool fort (type rhum), cuisiné (alcool évaporé);0;0;0;0
+Boeuf, côte crue;251;18.7;0;19.6
+Boeuf, épaule crue;130;21.4;0;4.97
+Boeuf, basse-côte crue;201;19;1.45;13.2
+Boeuf, entrecôte, partie maigre grillée/poêlée;198;25.5;0;10.7
+Boeuf braisé;240;32.1;0;12.4
+Boeuf, gîte à la noix cru;187;20.7;0;11.5
+Boeuf, entrecôte crue;231;19.4;0;17.1
+Boeuf, gîte à la noix cuit;102;21;0.2;1.9
+Boeuf, faux-filet rôti/cuit au four;194;28.8;0;8.71
+Boeuf, rond de gîte cru;111;22.9;0.38;2.02
+Boeuf, faux-filet grillé/poêlé;182;27.1;0;8.17
+Boeuf, faux-filet cru;152;22.3;0.6;6.74
+Boeuf, filet cru;132;21.6;0.22;4.95
+Boeuf, plat de côtes cru;287;18.4;0;23.7
+Boeuf, plat de côtes braisé ou bouilli/cuit à l'eau;269;37.3;0;13.3
+Boeuf, hampe crue;154;19;0;8.63
+Boeuf, hampe grillée/poêlée;174;21.6;0;9.76
+Boeuf, joue crue;136;22.3;0.4;5.02
+Boeuf, joue, braisée ou bouillie/cuite à l'eau;236;39.2;0;8.82
+Boeuf, jarret cru;0;0;0;4.25
+Boeuf, jarret bouilli/cuit à l'eau;161;31;0;4.1
+Boeuf, tende de tranche crue;116;23.1;0.57;2.34
+Boeuf, tende de tranche grillée/poêlée;141;28.7;0;2.92
+Boeuf, tende de tranche rôtie/cuite au four;146;29.8;0;3.03
+Boeuf, steak ou bifteck grillé/poêlé;128;27.6;0;1.95
+Boeuf, steak ou bifteck cru;229;18.7;0.06;17.2
+Boeuf, boule de macreuse crue;118;21.8;0;3.36
+Boeuf, onglet cru;138;19.9;0.62;6.18
+Boeuf, onglet grillé/poêlé;171;23;0;8.8
+Boeuf, rumsteck cru;118;23.5;0.4;2.5
+Boeuf, rumsteck grillé/poêlé;138;29;0;2.1
+Boeuf, boule de macreuse grillée/poêlée;144;26.7;0;4.11
+Boeuf, rosbif rôti/cuit au four;126;24.1;0.3;3.16
+Boeuf, bavette d'aloyau grillée/poêlée;162;25;0;6.94
+Boeuf, bavette d'aloyau crue;133;20.4;0;5.67
+Boeuf, boule de macreuse rôtie/cuite au four;147;27.3;0;4.2
+Boeuf, à bourguignon ou pot-au-feu, cuit;172;34;0;4.05
+Boeuf, à bourguignon ou pot-au-feu, cru;164;24;0;7.5
+Boeuf, collier cru;198;20.1;0.78;12.7
+Boeuf, collier braisé;184;33;0;5.8
+Boeuf, steak haché 5% MG cru;130;21.9;0.3;4.59
+Boeuf, steak haché 5% MG cuit;155;25.5;0;5.85
+Boeuf, steak haché 10% MG cru;170;20;0;10
+Boeuf, steak haché 10% MG cuit;210;26.1;0;11.8
+Boeuf, steak haché 15% MG cru;215;20.2;0.47;14.8
+Boeuf, steak haché 15% MG cuit;239;23.6;0;16.1
+Boeuf, steak haché 20% MG cru;249;17.2;0;20
+Boeuf, steak haché 20% MG cuit;265;23;0;19.2
+Boeuf, steak haché, cuit (aliment moyen);229;23.8;0;14.9
+Boeuf, paleron cru;144;21.2;0;6.54
+Boeuf, paleron, braisé ou bouilli/cuit à l'eau;251;36.8;0.2;11.4
+Boeuf, queue bouillie/cuite à l'eau;196;28;0;9.3
+Boeuf, queue crue;203;21.5;0.23;12.9
+Veau, côte crue;189;18.3;0;12.9
+Veau, côte grillée/poêlée;156;25.1;0;6.24
+Veau, carré grillé/poêlé;171;28;0;6.6
+Veau, carré cru;128;19.3;0.4;5.44
+Veau, escalope cuite;147;31;0;2.5
+Veau, escalope crue;114;20.5;0.58;3.28
+Veau, noix,crue;111;21.8;0;2.58
+Veau, noix grillée/poêlée;147;29.1;0;3.44
+Veau, noix rôtie/cuite au four;147;29.1;0;3.44
+Veau, filet cru;95;20.6;0;1.4
+Veau, filet rôti/cuit au four;212;24.8;0.5;12.3
+Veau, steak haché 20% MG cru;243;16.7;0.4;19.5
+Veau, steak haché 15% MG cru;208;18.2;0;15
+Veau, poitrine crue;203;17.5;0;14.8
+Veau, rôti cru;145;27.3;0;3.96
+Veau, rôti cuit;143;28.1;0;3.39
+Veau, épaule crue;124;20.7;0;4.63
+Veau, épaule grillée/poêlée;166;27.6;0;6.17
+Veau, épaule braisée ou bouillie;219;36.4;0;8.14
+Veau, viande, cuite (aliment moyen);164;29.1;0.01;5.25
+Veau, pied cru;184;19.1;0;12
+Veau, jarret braisé ou bouilli;207;37.4;0;6.43
+Veau, tête, bouillie/cuite à l'eau;187;21;0;11.4
+Veau, jarret cru;118;21.3;0;3.66
+Viande blanche, cuite (aliment moyen);177;28;0.1;7.12
+Viande rouge, cuite (aliment moyen);170;26.3;0.03;7.22
+Veau, collier cru;133;19.8;0;5.92
+Veau, collier braisé ou bouilli;233;34.9;0;10.4
+Cheval, viande crue;132;20.2;0.5;5.5
+Cheval, steak ou bifteck cru;129;21.4;0.4;4.6
+Cheval, viande rôtie/cuite au four;138;28;0;2.85
+Cheval, tende de tranche crue;106;22.7;0;1.68
+Cheval, faux-filet cru;121;22.2;0;3.58
+Cheval, entrecôte crue;118;22.1;0;3.34
+Cheval, tende de tranche grillée/poêlée;135;27.9;0;2.58
+Cheval, faux-filet grillé/poêlé;163;26.6;0;6.27
+Cheval, entrecôte grillée/poêlée;169;28.2;0;6.24
+Cheval, faux-filet rôti/cuit au four;173;28.3;0;6.68
+Cheval, tende de tranche rôtie/cuite au four;144;29.7;0;2.75
+Viande cuite (aliment moyen);174;27.2;0.14;7.18
+Pain (aliment moyen);276;8.18;55;1.36
+Pain blanc (par ex. : baguette, boule…);287;8.27;58.3;1.4
+Pain au levain;261;7.41;53.1;1.3
+Pain blanc, passé au grille-pain;317;9.46;64;1.3
+Pain de tradition française (par ex. : baguette, boule…);279;8.15;56.7;1
+Pain blanc précuit, à finir de cuire, préemballé;265;7.13;53.9;1.2
+Pain bis (à la farine T80 ou T110);265;8.6;54;0.33
+Pain sans gluten précuit, à finir de cuire, préemballé;234;2.88;39.8;5.29
+Pain aux céréales et/ou aux graines, préemballé;282;8.27;39.7;7.6
+Pain de campagne, préemballé;257;6.68;48.7;2.81
+Pain de campagne;253;7.52;50;1.3
+Pain complet au seigle, préemballé;213;5.7;39.5;0.9
+Pain aux graines sans gluten, préemballé;266;4.74;38.8;8.55
+Pain de mie complet, sans croûte, préemballé;245;7.07;42.8;3.2
+Pain complet ou intégral (à la farine T150);234;8.66;41.2;1.7
+Pain de mie complet, préemballé;257;7.3;41.8;4.1
+Pain de mie aux céréales et/ou graines, préemballé;290;8.84;43.5;6.6
+Pain azyme, préemballé;372;10.7;74.9;1.67
+Pain au son;244;8.3;44.4;1.94
+Pain de mie blanc sans gluten, préemballé;242;3.36;41.2;5.1
+Pain de mie blanc, sans sucres ajoutés, préemballé;290;7.01;48.1;5.9
+Pain de seigle et froment;260;8.27;51.5;1
+Pain sans gluten, préemballé;249;4.58;37.1;6.6
+Pain blanc, sans sel ajouté;282;8.7;57;1.17
+Pain panini;254;7.48;50.6;1.1
+Pain pita;249;7.48;48.8;1.5
+Pain de mie blanc, préemballé;279;7.06;50.4;4.37
+Pain de mie blanc, sans croûte, préemballé;266;6.93;50.2;3.23
+Pain de mie brioché, préemballé;312;7.78;51.4;7.26
+Pain brioché ou viennois, artisanal;338;8.89;48.6;11.2
+Pain aux céréales et/ou graines;269;9.58;46.9;3.2
+Muffin anglais complet, petit pain spécial, préemballé;205;10.9;31;1.7
+Muffin anglais, petit pain spécial, préemballé;228;9.06;42.5;1.1
+Pain bagel;301;9.83;53;4.58
+Pain pour burger ou hot dog (bun), préemballé;283;8.21;47.2;4.9
+Pain blanc, fait maison (avec farine pour machine à pain);256;7.81;52.1;0.9
+Pain de campagne, fait maison (avec farine pour machine à pain);240;7.98;46.7;0.9
+Pain pour burger ou hot dog (bun) complet, préemballé;296;8.56;48.2;6.16
+Bretzel, pain frais;330;9.18;54.6;7.1
+Biscotte classique;394;10;73.2;5.43
+Biscotte briochée;440;8.61;72.1;11.3
+Biscotte au germe de blé;386;10.1;69.9;5.4
+Biscotte, sans sel ajouté;402;10.6;74.7;5.1
+Biscotte aux céréales;404;11.5;68.1;7.3
+Biscotte au blé complet;389;11.3;66;5.9
+Cracker de table aux graines;445;14.3;49.9;17.7
+Cracker de table au fromage et aux graines;455;17.9;47.3;18.5
+Cracker de table au blé complet;436;12.6;55.6;15.4
+Cracker de table au froment;442;10.4;68.6;12.3
+Galette de riz complet soufflé;381;8.39;77.9;3
+Galette de céréales soufflées;388;10.1;77.9;2.9
+Galette de maïs soufflé;387;7.02;83.5;1.9
+Galette de riz soufflé, nappée de chocolat;494;7.32;60.7;23.2
+Galette de maïs soufflé, nappée de chocolat;481;7.3;63.2;20.8
+Galette de céréale(s) soufflée(s), aux graines;382;8.53;77.7;3.88
+Tartine croustillante au seigle, source ou riche en fibres;342;9.29;57.4;3
+Toast ou pain grillé brioché aux raisins secs, tranches, préemballé;405;10.7;74.3;5.9
+Pain grillé au froment, tranches, préemballé;399;9.75;71.8;6.2
+Pain grillé au blé complet, tranches, préemballé;390;10.3;69.4;5.6
+Pain grillé brioché, tranches, préemballé;427;10.2;67.6;11.3
+Petit pain grillé suédois au froment;411;8.66;71.6;8.4
+Petit pain grillé suédois aux céréales et graines;404;10.4;68.6;8.14
+Tartine craquante extrudée, classique;385;9.01;75.8;3.6
+Tartine craquante, extrudée et grillée, fourrée au chocolat;445;7.88;65.4;15.6
+Tartine craquante, extrudée et grillée, fourrée aux fruits;372;4.22;74.9;5.1
+Tartine craquante extrudées, source ou riche en fibres;376;9.86;71.3;3.5
+Petit pain grillé suédois au blé complet, sans sucres ajoutés;391;10.8;65;7.2
+Petit pain grillé suédois au blé complet;402;9.69;65.8;8.6
+Petit pain grillé suédois aux fruits;386;8.85;73.8;4.9
+Petit pain grillé suédois brioché;421;9.43;69.4;10.6
+Pain grillé aux céréales, tranches, préemballé;417;12.8;70;7.33
+Croûton, à tartiner, préemballé;374;12.3;70;2.85
+Croûton nature, préemballé;459;9.21;62.4;17.9
+Chapelure;365;9.41;74.3;1.6
+Gressin, nature (sans sésame);428;11.4;68.8;10.5
+Viennoiserie (aliment moyen);385;7.63;49;17
+Croissant, sans précision (aliment moyen);417;6.56;46.2;22.1
+Croissant ordinaire, artisanal;412;6.33;47.6;21.1
+Croissant ordinaire, préemballé;398;6.95;46.7;19.1
+Croissant pur beurre, sans précision (aliment moyen);420;6.61;45.7;22.6
+Croissant pur beurre, artisanal;420;6.61;45.7;22.6
+Croissant pur beurre, préemballé;388;6.27;45.7;18.9
+Croissant aux amandes, artisanal;449;7.62;36.5;29.1
+Pain au lait, artisanal;376;8.55;49;15.4
+Pain au lait, préemballé;357;8.69;50.5;12.3
+Pain au lait aux pépites de chocolat, préemballé;375;8.25;49.6;14.7
+Panettone (brioche italienne aux raisins secs et écorces d'orange confite), préemballée;352;6.88;50.6;12.7
+Pain aux raisins (viennoiserie), artisanal;345;5.81;53.4;11.5
+Pain au chocolat, artisanal;423;7.47;45.4;22.5
+Pain au chocolat, préemballé;421;6.28;48.6;21.4
+Brioche (ou briochettes) aux pépites de chocolat ou fourrée au chocolat, préemballée;352;8.17;51.1;12.1
+Brioche fourrée aux fruits, préemballée;326;5.81;52.4;9
+Brioche fourrée crème pâtissière (type "chinois"), préemballée;267;5.81;45.7;6
+Brioche nature, préemballée;356;7.99;52.7;12.1
+Brioche nature, artisanale;420;11.3;50.7;19.1
+Couronne des rois (brioche) aux fruits confits, préemballée;353;7.2;52.8;12.3
+Brioche pur beurre (ex : gâche vendéenne) nature, préemballée;361;8.21;51.1;13.3
+Brioche, sans précision (aliment moyen);363;8.41;52.1;13
+Focaccia, garnie;233;8;29.5;8.75
+Fougasse, garnie;320;9.53;42.1;11.8
+Tortilla souple (à garnir), à base de maïs;316;6.08;58;5.57
+Cake salé (garniture : fromage, légumes, viande, poisson, volaille, etc.), préemballé;321;11.6;25.6;18.4
+Tortilla souple (à garnir), à base de blé;320;8.01;53;7.48
+Rillettes traditionnelles de porc;391;13;3.73;36
+Rillettes pur porc;413;16.7;0.13;38.3
+Rillettes supérieures de porc;402;15.5;0.17;37.7
+Rillettes de Tours (porc);522;18;0.1;50
+Rillettes du Mans (porc);420;15.6;4.79;37.6
+Rillettes pur oie;417;14.7;0.1;39.8
+Rillettes de canard;377;15.3;1.03;34.6
+Rillettes d'oie;364;14.9;0.99;33.4
+Rillettes de poulet;340;16.4;0.49;30.3
+Rillettes de crabe, préemballées;210;9.16;4.61;16.6
+Rillettes de poisson, préemballées;242;13.9;0;20.7
+Rillettes de saumon, préemballées;242;12.9;2.77;19.6
+Rillettes de thon, préemballées;235;13.6;1.88;18.8
+Rillettes de maquereau, préemballées;246;11;1;22
+Confit de canard, viande (cuisse), sans peau, appertisé, réchauffé;195;32;0;7.4
+Confit de canard, appertisé;273;25.7;0.15;18.8
+Canard, magret fumé;362;18;0.5;32
+Confit de foie de porc;320;15.4;1.3;28.1
+Confit de foie de volaille;361;13.7;6.22;31
+Pâté au poivre vert;358;10.1;1.45;34.6
+Pâté au jambon;302;14.7;1.04;26.5
+Pâté ou terrine de campagne;323;15.5;1.5;28.2
+Pâté ou terrine de campagne, à teneur réduite en sel;324;13.8;4.2;27.9
+Pâté breton;363;11;2.88;34
+Terrine de canard;322;13.2;5.64;27.1
+Pâté de lapin;286;14.7;1.73;24.5
+Terrine de lapin;266;19;6.44;18
+Pâté de gibier;293;14.2;3.28;24.7
+Pâté ou terrine aux champignons (forestier);328;12.6;5.93;28.1
+Tarama, au saumon fumé, préemballé;501;7.7;4.74;50
+Terrine de poisson, préemballée;205;9.01;4.21;16.7
+Terrine de fruits de mer (par ex. de Saint-Jacques), avec ou sans poisson, préemballée;190;9.13;7.89;13.3
+Tarama, aux oeufs de cabillaud, préemballé;518;6.11;4.01;53
+Terrine ou mousse de légumes, premballée;140;6.67;5.5;9.56
+Flan de légumes aux oeufs;210;5.38;4.13;18.6
+Pâté de foie de porc, supérieur;358;13;6.5;31
+Pâté de foie de porc;355;10.8;2.91;33.3
+Mousse de foie de porc supérieure ou crème de foie;324;11.1;10.9;26.1
+Mousse de foie de porc;286;12;3.39;24.9
+Mousse de canard;394;10.1;7.07;36.1
+Pâté de foie de volaille;316;13.7;1.21;28.3
+Foie gras, canard, entier, cuit;526;8.41;0.03;54.6
+Foie gras, canard, bloc, sans morceaux;478;5.75;1.09;50
+Foie gras, canard, bloc, 30% de morceaux;488;6.88;2.19;50.1
+Foie gras, canard, bloc, 50% de morceaux;488;6.39;4.28;49.5
+Pâté de foie d'oie;459;11.4;4.67;43.8
+Foie gras, canard, cru;600;5.94;1.41;63.4
+Foie gras, canard, bloc (aliment moyen);488;6.88;2.19;50.1
+Pâté (aliment moyen);325;14.6;1.91;28.7
+Galantine;109;22;1.28;1.73
+Roulade de porc pistachée;287;15.3;3;23.5
+Oeuf au jambon en gelée;0;11.5;0;4.7
+Pâté en croûte;303;9.96;21.7;19.3
+Jambon en croûte;236;14.4;17.8;11.8
+Fromage de tête;184;13.8;3.15;12.9
+Salade de museau de porc, avec sauce, préemballée;172;8.51;0.89;14.8
+Salade de cervelas, avec sauce, préemballée;259;7.6;1.93;24.2
+Jambon persillé en gelée;151;19;0.48;7.9
+Museau de boeuf;151;26.2;0;5.17
+Andouille;211;18.4;0.3;15.1
+Andouille de Guéméné;234;18;0;18
+Andouille, réchauffée à la poêle;270;22.5;0;20
+Andouille de Vire;238;19;0;18
+Andouillette, à cuire;225;18.8;0.5;16.3
+Andouillette, grillée/poêlée;301;24.5;0.54;22.3
+Andouillette de Troyes, à cuire;256;19.7;1;19
+Tripes à la mode de Caen (estomac et pied de boeuf, carottes…), préemballées;120;20.4;0.5;3.68
+Tripes à la tomate ou à la provençale, préemballées;100;17.5;0.55;3.13
+Boudin noir, à cuire;297;12.2;0.29;27.1
+Boudin noir, grillé/poêlé;246;11.9;3.78;20.3
+Boudin, grillé/poêlé (aliment moyen);238;11.3;4.59;19.4
+Boudin antillais, à cuire;231;11.5;9.2;16.5
+Boudin blanc, grillé/poêlé;220;9.89;6.6;17.1
+Boudin blanc, à cuire;244;10;3.64;21
+Boudin blanc truffé, à cuire;247;10.6;9.01;18.4
+Quenelle de veau en sauce, appertisée;169;3.52;14.8;10.3
+Quenelle de volaille, à cuire;189;9.37;14.7;10.1
+Quenelle de volaille en sauce, appertisée;138;3.55;10.3;8.92
+Quenelle de poisson en sauce, appertisée;135;3.79;10.5;8.51
+Quenelle de poisson, à cuire;245;8.1;23.6;12.7
+Quenelle nature, à cuire;226;6.88;14.7;15.1
+Épeautre, cru;344;14.6;59.5;2.43
+Blé de Khorasan, cru;342;14.5;59.5;2.13
+Blé dur complet, cru;342;13.7;59.3;2.47
+Blé dur complet, précuit, à cuire;359;13.7;67.7;1.83
+Blé dur (grains entiers), précuit, cuit, sans sel ajouté;153;5.36;28.2;1.1
+Blé dur précuit, cuisiné, en sachet micro-ondable;188;4.86;29.6;4.84
+Nouilles asiatiques cuisinées (boeuf, poulet, légumes…) non instantanées;140;4.78;18.8;4.3
+Riz blanc, cru;350;7.02;77.5;0.79
+Riz blanc étuvé, cru;361;7.33;79.4;1.02
+Riz complet, cru;350;7.02;71.4;2.8
+Riz complet, cuit, sans sel ajouté;187;3.87;37.6;1.8
+Riz blanc, cuit, sans sel ajouté;155;3.15;33.2;0.7
+Riz blanc étuvé, cuit, sans sel ajouté;146;2.95;31.7;0.56
+Riz blanc, précuit, cuit, sans sel ajouté;0;0;28.1;1.3
+Riz sauvage, cru;344;11.1;69.2;0.94
+Riz rouge, cru;352;7.97;70.6;3
+Riz rouge, cuit, sans sel ajouté;141;3.45;28.2;0.69
+Riz sauvage, cuit, sans sel ajouté;102;3.8;19.7;0.34
+Riz semi-complet, cuit, sans sel ajouté;165;3.63;34.4;1
+Riz thaï ou basmati, cru;351;7.08;78.4;0.63
+Riz, mélange de variétés (blanc, complet, rouge, sauvage, etc.), cru;355;7.14;78.1;1
+Riz thaï, cuit, sans sel ajouté;143;2.38;31.4;0.8
+Riz basmati, cuit, sans sel ajouté;148;3.03;32.9;0.4
+Pop-corn ou maïs éclaté, à l'huile, salé;477;8.3;50.2;24.6
+Pop-corn ou maïs éclaté, sans huile, non salé;419;11;59.7;12.3
+Pop-corn ou maïs éclaté, au caramel;421;6.53;73.2;9.83
+Avoine, crue;378;16.9;55.7;6.9
+Flocons d'avoine bouillis/cuits à l'eau;69.1;2.54;10.3;1.52
+Orge complète, crue;334;12.5;56.2;2.3
+Orge perlée, crue;346;9.91;68.6;1.16
+Orge perlée, bouilli/cuite à l'eau, sans sel ajouté;119;2.26;24.4;0.44
+Mil complet, cru;360;11;64.3;4.22
+Mil, cuit, sans sel ajouté;116;3.51;22.4;1
+Quinoa, cru;358;13.2;58.1;6.07
+Quinoa, bouilli/cuit à l'eau, sans sel ajouté;149;4.66;27.9;1.1
+Amarante, crue;369;13.5;58.6;7.02
+Sorgho complet, cru;349;10.6;65.4;3.46
+Sarrasin complet, cru;362;13.3;67.5;3.4
+Seigle complet, cru;332;10.3;60.8;1.63
+Farine de blé tendre ou froment T110;343;9.61;68.6;1.5
+Farine de blé tendre ou froment T150;342;11.4;64.9;1.52
+Farine de blé tendre ou froment T65;346;10;71.5;1
+Farine de blé tendre ou froment T55 (pour pains);350;9.03;73.7;1
+Farine de blé tendre ou froment avec levure incorporée;350;9.12;74;1
+Farine de blé tendre ou froment T45 (pour pâtisserie);355;8.44;76.5;0.82
+Farine de blé tendre ou froment T80;355;9.95;73.2;1.18
+Farine d'épeautre (grand épeautre);352;11.4;64;3
+Amidon de maïs ou fécule de maïs;365;0.26;90.4;0.05
+Farine de riz;357;7.62;73.9;2.5
+Farine de seigle T170;315;15.9;44.8;2.22
+Farine de seigle T85;345;9.82;68.7;1.33
+Farine de seigle T130;344;7.24;70.9;1.12
+Farine de sarrasin;348;11.5;68.4;2.19
+Farine de maïs;362;5.59;80.9;1.39
+Farine d'orge;337;10.5;64.4;1.6
+Farine de millet;350;10.2;63.2;4.1
+Farine de châtaigne;362;5.69;70.4;3.43
+Farine de pois chiche;359;22.4;47;6.69
+Semoule de blé dur, crue;350;11.8;69.8;1.28
+Mélange de céréales et légumes secs, cru;354;13.7;59;4
+Polenta ou semoule de maïs, précuite, à cuire;350;7.88;74;1.8
+Polenta ou semoule de maïs, cuite, sans sel ajouté;76.1;1.38;16.9;0.3
+Son de blé;270;14.8;22.7;3.88
+Son d'avoine;361;16.8;50.6;6.52
+Son de maïs;226;8.36;6.65;0.92
+Son de riz;398;14;28;20.9
+Germe de blé;375;27.2;35.1;9.5
+Graine de couscous (semoule de blé dur précuite), à cuire;366;12.3;72.7;1.32
+Semoule ou graine de couscous, cuite, sans sel ajouté;164;5.81;31;0.9
+Semoule ou graine de couscous complète, cuite, sans sel ajouté;142;4.28;26.8;1
+Semoule ou graine de couscous semi-complète, cuite, sans sel ajouté;170;5.59;32.4;1
+Boulgour de blé, cru;347;11.7;65.8;1.42
+Boulgour de blé, cuit, sans sel ajouté;131;4.31;24.1;1
+Pâtes sèches, standard, crues;364;12;72.7;1.6
+Pâtes sèches, standard, cuites, sans sel ajouté;167;6.1;31.4;1.1
+Pâtes fraîches, aux oeufs, crues;283;10.1;53.8;1.87
+Pâtes fraîches, aux oeufs, cuites, sans sel ajouté;168;5.76;32;1.3
+Pâtes sèches, aux oeufs, crues;381;14;68;4.72
+Pâtes sèches, aux oeufs, cuites, sans sel ajouté;134;4.57;23;2
+Pâtes sèches, sans gluten, cuites, sans sel ajouté;163;3.09;34.4;1.1
+Pâtes ou nouilles asiatiques sèches, au blé et aux oeufs, nature, crues;371;11.9;71;3
+Pâtes sèches, au blé complet, crues;353;11.8;67.6;2.2
+Pâtes sèches, au blé complet, cuites, sans sel ajouté;179;7.35;31.3;1.4
+Pâtes sèches, sans gluten, crues;358;6.06;79;1.5
+Pâtes sèches, sans gluten (à base de riz et maïs), cuites, sans sel ajouté;170;3.15;36.6;0.8
+Pâtes sèches, sans gluten (à base de lentilles corail), cuites, sans sel ajouté;168;11.7;25.1;0.8
+Pâtes sèches, semi-complètes, cuites, sans sel ajouté;173;5.71;31.8;1.2
+Vermicelles de riz sèches, crues;365;7.44;80.5;1
+Vermicelle de riz, cuite, sans sel ajouté;86.6;1.43;20.1;0.5
+Vermicelles de soja sèches, crues;343;0.29;84.7;0.14
+Vermicelle de soja, cuite, sans sel ajouté;60;0.29;14.4;0.1
+Bigorneau, cuit;109;16.3;3.01;3.5
+Calmar ou calamar ou encornet, cru;77;14.4;2.17;1.19
+Calmar ou calamar ou encornet, à la romaine (beignet), préemballé;229;8.69;26.7;9.5
+Coquille Saint-Jacques, noix et corail, crue;83;17;0.78;1.31
+Coquille Saint-Jacques, noix et corail, cuite;110;20.2;3.22;1.77
+Crabe, miettes et ou pattes décortiquées, appertisé, égoutté;97.8;18.1;4.16;0.96
+Crevette grise, cuite;89.4;19.4;0.47;1.1
+Crevette, cuite;91.3;20.5;0.2;0.79
+Escargot, cru;77.9;16.1;1.29;0.92
+Homard, bouilli/cuit à l'eau;90.9;19.6;0.11;1.32
+Homard, cru;85.5;17.9;0.94;1.15
+Huître, sans précision, crue;67.2;8.64;3.86;1.91
+Langoustine, panée, frite;282;10.9;29;13.6
+Moule, bouillie/cuite à l'eau;108;17.2;5.12;2.09
+Moule commune, crue;71.8;11.2;2.69;1.82
+Langouste, crue;86.9;17.7;1.07;1.34
+Seiche, crue;76.3;16.2;0.51;1.05
+Clam, praire ou palourde, cru;80.5;11.5;2.66;2.65
+Poulpe, cru;60.1;12.9;0.97;0.5
+Bulot ou buccin, cru;131;23.8;7.61;0.57
+Bulot ou buccin, cuit;97.7;20.7;2.69;0.47
+Crevette, crue;99;19.7;3.21;0.84
+Langouste, bouillie/cuite à l'eau;106;21.8;1.3;1.52
+Beignet de crevette;260;6.5;35.5;10
+Langoustine, crue;89.8;19.1;1.53;0.79
+Crabe ou tourteau, bouilli/cuit à l'eau;124;19.5;1.79;4.29
+Moule de Méditerranée, crue;68.7;10.7;2.77;1.67
+Clam, praire ou palourde, bouilli/cuit à l'eau;99.2;16.2;5.33;1.48
+Moules, au naturel, appertisées, égouttées;97.6;16.1;2.6;2.1
+Écrevisse, crue;68.3;14.8;0.81;0.64
+Écrevisse, cuite;73.5;16.3;0.56;0.7
+Crevette bouquet, sauvage, cuite;103;22.8;0;1.27
+Coque, cuite;86.9;13.6;5.64;1.1
+Huître creuse, crue;67.2;8.64;3.86;1.91
+Huître plate, crue;53.5;10.2;1.16;0.9
+Calmar ou calamar ou encornet, bouilli/cuit à l'eau;149;32.5;1.64;1.4
+Crevette, surgelée, crue;105;23.4;0.74;0.9
+Crabe, cru;104;19.5;0.03;2.86
+Ormeau, cru;99.6;14.4;8.69;0.83
+Escargot en sauce au beurre persillé, préemballé, cuit;275;12.9;1.75;23.7
+Fruits de mer (aliment moyen);103;19.5;2.47;1.66
+Langoustine, bouillie/cuite à l'eau;92.6;20.9;0;0.98
+Coquille Saint-Jacques, noix, crue;83.6;17.9;1.15;0.84
+Pecten d'Amérique ou peigne du Canada, noix, crue;81.3;17.3;1.78;0.54
+Pétoncle ou peigne du Pérou, noix, crue;88.7;17.5;3.1;0.7
+Araignée de mer, bouillie/cuite à l'eau;108;18.3;0.16;3.8
+Crevette blanche ou crevette tropicale (rose), élevage, cuite;97.5;22.1;0.14;0.93
+Crevette tropicale (tigrée), élevage, cuite;101;22.6;0.75;0.83
+Crevette tropicale (rose), cuite (Penaeus brasiliensis);117;26.6;0;1.18
+Bigorneau, cru;0;0;0;1.84
+Poulpe, cuit;156;29.8;4.4;2.08
+Fruits de mer, mélange ou cocktail, surgelés, cuits;79.5;13.5;2.83;1.57
+Moules à la sauce catalane ou escabèche (tomate), appertisée, égouttée;75.4;9.6;4.9;1.65
+Moules marinières (oignons et vin blanc), préemballées;91.9;10.3;7.43;2.24
+Moules farcies (matière grasse, persillade…), préemballées, crues;283;9.56;4.2;24.8
+Calmar ou calamar ou encornet, frit ou poêlé avec matière grasse;173;17.9;8.45;7.48
+Crevettes, décortiquées, cuites, réfrigérées, préemballées;92.5;18.3;2.6;1.02
+Ecrevisses, décortiquées, cuites, réfrigérées, préemballées;82.7;18.6;0.1;0.9
+Crevettes grises, décortiquées, cuites, réfrigérées, préemballées;91.7;20.7;0.08;1
+Escargot, cuit;84.7;16.6;1.39;1.4
+Crevette sauvage, cuite;97.3;22;0.04;1.01
+Crevette, élevage, cuite (aliment moyen);100;22.5;0.64;0.85
+Cerfeuil, séché;302;23.2;37.8;3.9
+Ail, cru;109;5.31;18.6;0.5
+Bouillon de boeuf, déshydraté;232;10.2;18;13.3
+Cerfeuil, frais;48.3;3.31;6.25;0.55
+Ciboule ou ciboulette, fraîche;30.8;2.55;2.85;0.46
+Cornichon, au vinaigre;16;1.06;0.78;0.6
+Curry, poudre;301;14.5;2.63;14
+Gingembre, poudre;335;8.98;58.3;4.24
+Gélatine, sèche;348;86.9;0;0.1
+Ketchup, préemballé;108;1.23;23.7;0.16
+Levure de bière en paillettes;334;40.4;21.8;4.5
+Levure de boulanger fraîche;115;8.4;11.9;1.9
+Moutarde;151;6.92;4.33;11.2
+Persil, frais;42.5;2.97;4.1;0.63
+Poivre noir, poudre;331;13.3;39.9;7.5
+Raifort, frais;73.2;5.25;7.79;0.45
+Sel blanc alimentaire, non iodé, non fluoré (marin, ignigène ou gemme);0;0;0;0
+Vinaigre;22.5;0.04;0.95;0.1
+Poivre blanc, poudre;313;12.1;48.3;2.12
+Moutarde à l'ancienne;142;6.6;2.2;9.9
+Ail séché, poudre;346;16.6;63.7;0.73
+Persil, séché;291;29;16.8;5.34
+Cannelle, poudre;243;3.99;27.5;1.24
+Coriandre, graine;345;12.4;13;17.8
+Menthe, fraîche;57.6;3.52;5.3;0.84
+Menthe, séchée;283;19.9;22.2;6.03
+Basilic, séché;244;23;10.1;4.07
+Basilic, frais;35.2;3.15;3.4;0.64
+Marjolaine, séchée;276;12.7;20.3;7.04
+Origan, séché;265;9;26.4;4.28
+Romarin, séché;328;4.88;21.5;15.2
+Sauge, séchée;320;10.6;20.4;12.8
+Thym, séché;285;9.11;26.9;7.43
+Safran;352;11.4;61.5;5.85
+Câpres, au vinaigre;0;2.18;3.5;0.86
+Bouillon de légumes, déshydraté;287;9.66;26;16
+Cumin, graine;427;17.8;33.7;22.3
+Tapenade, préemballée;229;1.93;3.29;21.9
+Sel au céleri;49;1.81;4.14;2.53
+Levure de boulanger déshydratée;341;42.7;14.3;6.56
+Levure chimique ou poudre à lever;108;0.1;26.9;0
+Noix de muscade;506;5.84;27.4;36.3
+Paprika, poudre;318;14.1;18.8;12.9
+Estragon, séché;342;22.8;42.8;7.24
+Sauce tartare, préemballée;500;0.92;5.11;52.7
+Clou de girofle;335;5.97;31.6;13
+Laurier, feuille;353;7.61;48.6;8.36
+Mayonnaise (70% MG min.), préemballée;692;1.33;3.41;74.5
+Oignon au vinaigre;0;0.6;2.5;0.15
+Quatre épices, poudre;348;6.09;50.5;8.69
+Vanille, gousse;0;0;0;0
+Sel blanc alimentaire, iodé, non fluoré (marin, ignigène ou gemme);0;0;0;0
+Herbes de Provence, séchées;283;11.5;23.1;7.2
+Pavot, graine;534;21.2;13.7;41.6
+Sarriette, séchée;264;6.73;23;5.91
+Aneth, séché;315;20;42.2;4.36
+Carvi, graine;334;19.8;11.9;14.6
+Vanille, extrait alcoolique;240;0.05;2.41;0
+Fenouil, graine;327;15.8;12.5;14.9
+Romarin, frais;121;3.31;6.6;5.86
+Sauge, fraîche;34.9;4;0.97;0.5
+Thym, frais;107;5.56;10.5;1.68
+Ketchup allégé en sucres, préemballé;68.6;1.33;13.8;0.09
+Gingembre, racine fraîche;33.3;1.1;3.4;1.1
+Cardamome, poudre;321;10.8;40.5;6.7
+Fenugrec, graine;350;27.1;33.8;6.41
+Mayonnaise à teneur réduite en matière grasse ou mayonnaise allégée, préemballée;297;1.09;8.82;28.5
+Herbes aromatiques fraîches (aliment moyen);51.2;3.26;4.69;0.93
+Epice (aliment moyen);327;12.6;37.8;7.85
+Fleur de sel, non iodée, non fluorée;0;0;0;0
+Sel marin gris, non iodé, non fluoré;0;0;0;0
+Agar (algue), frais, cru;28.4;0.54;6.25;0.03
+Agar (algue), séché;0;6.21;0;0.3
+Spiruline (Spirulina sp.), séchée ou déshydratée;374;60.4;17.7;6.27
+Poivre de Cayenne ou piment de Cayenne, poudre;376;12;29.4;17.3
+Curcuma, poudre;291;9.68;44.4;3.25
+Vinaigre de cidre;0;0;0.93;0
+Vinaigre balsamique;91.7;0.69;18;0.6
+Estragon, frais;0;3.8;4.1;0
+Aneth, frais;48.2;3.93;3.9;1.1
+Coriandre, fraiche;22.3;2.13;0.87;0.52
+Ciboulette, séchée;0;0;38.1;3.5
+Sel blanc alimentaire, iodé, fluoré à 25 mg /100 g (marin, ignigène ou gemme);0;0;0;0
+Cornichon, aigre-doux;36;1.25;5;0.35
+Vanille, extrait aqueux;57.7;0.03;14.4;0
+Sauce barbecue, préemballée;136;0.56;30.3;0.6
+Sauce béchamel, préemballée;105;2.56;6.2;7.4
+Sauce béarnaise, préemballée;455;0.88;4.87;47.7
+Sauce soja, préemballée;39.9;7.25;1.72;0.5
+Sauce hollandaise, préemballée;197;1.19;3.2;19.8
+Sauce tomate aux oignons, préemballée;78.8;1.52;7.69;4.18
+Sauce vinaigrette à l'huile d'olive (50 à 75% d'huile), préemballée;471;0.7;3.03;50.5
+Sauce vinaigrette allégée en matière grasse (25 à 50% d'huile), préemballée;251;0.25;2.39;26.4
+Sauce vinaigrette (50 à 75% d'huile), préemballée;475;0.55;2.91;51
+Sauce armoricaine, préemballée;83.6;2.1;3.95;6.6
+Harissa (sauce au piment), préemballée;76.4;2.72;7.3;2.9
+Sauce tomate à la viande ou sauce bolognaise, préemballée;93.8;4.22;7.27;4.81
+Sauce au poivre vert, préemballée;88.9;1.3;5.3;6.65
+Sauce bourguignonne, préemballée;439;1.34;7.85;44.6
+Sauce madère, préemballée;37.6;0.6;3.6;2.2
+Sauce à l'échalote à la crème, préemballée;106;1.7;11.9;5.53
+Sauce carbonara, préemballée;160;5.17;4.7;12.8
+Sauce chasseur, préemballée;38.8;1.21;4.66;1.61
+Sauce au curry, chaude, préemballée;77.4;1.02;10.6;3.16
+Sauce au beurre blanc, préemballée;212;1.13;3.4;21.4
+Sauce béchamel au beurre, faite maison;147;3.84;8.97;10.6
+Sauce moutarde, préemballée;233;1.66;4.7;22.8
+Sauce au beurre, préemballée;192;2.2;5.2;17.9
+Sauce à la crème;78.2;1.08;5.9;5.55
+Sauce aux champignons, préemballée;98.8;3.2;6.3;6.26
+Sauce à la crème aux épices;82.5;1.16;6.2;5.75
+Sauce à la crème aux herbes;76.6;1.09;5.5;5.49
+Sauce aigre douce, préemballée;153;0.3;37;0.2
+Sauce au vin rouge, faite maison;64.5;0.81;7;2.22
+Sauce au yaourt, faite maison;98.5;3.64;5.04;6.91
+Sauce américaine, préemballée;409;1.34;9.99;39.8
+Sauce aïoli, préemballée;480;1.13;5.44;50.2
+Fond de veau pour sauces et cuisson, déshydraté;343;8.5;59.5;7.4
+Sauce basquaise ou sauce aux poivrons, préemballée;63.1;1.17;7.41;2.71
+Fond de volaille pour sauces et cuisson, déshydraté;336;10;63;4.5
+Court-bouillon pour poissons, déshydraté;260;5;7;23
+Bouillon de volaille, déshydraté;193;13;17;8
+Gelée au madère, déshydratée;262;47;18;0.2
+Gelée au madère;136;24.4;9.75;0.01
+Sauce tomate aux champignons, préemballée;68.3;1.79;7.78;2.68
+Sauce tomate aux olives, préemballée;110;1.41;7.5;7.32
+Sauce pesto, préemballée;370;3.94;6.6;35.4
+Sauce au poivre, chaude, préemballée;160;1;4.8;14.8
+Sauce (aliment moyen);246;1.51;6.74;23.3
+Sauce crudités ou sauce salade, préemballée;303;0.61;6.17;30.5
+Sauce au fromage pour risotto ou pâtes, préemballée;118;3.11;4.24;9.53
+Sauce au roquefort, préemballée;128;2.85;4.4;10.9
+Sauce aux champignons et à la crème, préemballée;75.5;1.38;6.2;5
+Sauce nuoc mâm ou sauce au poisson, préemballée;81.2;9.3;10.9;0
+Sauce burger, préemballée;427;1.28;13.2;40.4
+Sauce crudités ou sauce salade, allégée en matière grasse, préemballée;160;0.8;6.7;14.3
+Sauce grand veneur, préemballée;103;1.5;8.45
